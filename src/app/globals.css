@@ -144,6 +144,10 @@ body {
   }
 }
 
+.starfield-paused > div {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .starfield-background__nebula,
   .starfield-background__dust,

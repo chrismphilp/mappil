@@ -5,6 +5,7 @@ import { booleanPointInPolygon } from '@turf/boolean-point-in-polygon';
 import { Mesh, PerspectiveCamera, Triangle, Vector3 } from 'three';
 import { getFilteredRegions, loadGeoJson, type GeoJsonLoadState } from '../../data/maps';
 import { ContinentFilter, Difficulty } from '../../types/game.types';
+import { getAnswerView } from './answerView';
 
 const mapText = readFileSync('public/data/world.optimized.geo.json', 'utf8');
 function mockMap(t: TestContext) {
@@ -44,6 +45,33 @@ test('Oceania difficulties are nested and legacy challenges keep the original po
   assert.ok(medium.every((name) => hard.includes(name)));
   assert.equal(pool(Difficulty.MEDIUM, true).length, 25);
   assert.deepEqual(pool(Difficulty.EASY, true), pool(Difficulty.MEDIUM, true));
+});
+
+test('correct guesses only back out of close-ups and wrong guesses leave the view alone', async (t) => {
+  mockMap(t);
+  const map = await loadGeoJson();
+  const camera = { aspect: 1.5, zoom: 1 };
+  const close = { lat: 10, lng: -41, altitude: 0.2 };
+  const correct = { outcome: 'correct', skippedRegion: null } as const;
+  assert.deepEqual(getAnswerView(close, correct, camera, map), { ...close, altitude: 1 });
+  assert.equal(getAnswerView({ ...close, altitude: 2.5 }, correct, camera, map), null);
+  assert.equal(getAnswerView(close, { outcome: 'wrong', skippedRegion: null }, camera, map), null);
+});
+
+test('country reveals stay centred and leave room around small countries on every layout', async (t) => {
+  mockMap(t);
+  const map = await loadGeoJson();
+  const start = { lat: 0, lng: 0, altitude: 2.5 };
+  for (const aspect of [390 / 844, 768 / 1024, 1440 / 900]) {
+    const camera = { aspect, zoom: Math.min(1, aspect / 0.7) };
+    for (const { properties } of map.features) {
+      const skippedRegion = properties.name_long;
+      const view = getAnswerView(start, { outcome: 'skip', skippedRegion }, camera, map);
+      assert.ok(view && view.altitude >= 0.65 && view.altitude <= 1.7, skippedRegion);
+      assert.equal(view.lat, properties.focus.lat);
+      assert.equal(view.lng, properties.focus.lng);
+    }
+  }
 });
 
 test('every camera target is inside its polygon and hits its rendered country', async (t) => {

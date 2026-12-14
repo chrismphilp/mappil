@@ -127,7 +127,7 @@ const GameContent: FC<GameContentProps> = ({
   return (
     <ProfileContext.Provider value={player}>
       <div className="fixed inset-0 bg-transparent overflow-hidden">
-        {backgroundVisible && <StarfieldBackground />}
+        {backgroundVisible && <StarfieldBackground paused={blocked} />}
         <ShootingStarsBackground enabled={backgroundVisible && !blocked} />
         <Suspense fallback={null}>
           <Globe
@@ -135,7 +135,7 @@ const GameContent: FC<GameContentProps> = ({
             skippedRegions={state.skippedRegions}
             paused={blocked}
             onError={handleError}
-            flyToRegion={state.feedback?.outcome === 'skip' ? state.feedback.skippedRegion : null}
+            feedback={state.feedback}
             onRegionClick={selectRegion}
             onReady={handleGlobeReady}
           />
@@ -217,7 +217,6 @@ const GameContent: FC<GameContentProps> = ({
         {settingsOpen && (
           <Modal label="Settings" onClose={() => setSettingsOpen(false)}>
             <SettingsPanel
-              open
               onClose={() => setSettingsOpen(false)}
               difficulty={state.difficulty}
               continent={state.continent}

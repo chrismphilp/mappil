@@ -38,6 +38,15 @@ async function checkDisplays(browser, url, touch) {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.setDefaultTimeout(8000);
+  // A resized WebGL canvas can stay mounted but blank while a dialog pauses the globe.
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype;
+    const draw = gl.drawElements;
+    gl.drawElements = function (...args) {
+      window.lastGlobeFrame = { width: this.canvas.width, height: this.canvas.height };
+      return draw.apply(this, args);
+    };
+  });
   // Never contact a configured leaderboard while exercising its dialog.
   await page.route('**/rest/v1/**', (route) => route.fulfill({ json: [] }));
   // Keep the real geography but force a long prompt and a one-question run.
@@ -61,7 +70,13 @@ async function checkDisplays(browser, url, touch) {
     await page.waitForFunction(
       ([w, h]) => {
         const c = document.querySelector('.scene-container canvas');
-        return c?.clientWidth === w && c.clientHeight === h;
+        const frame = window.lastGlobeFrame;
+        return (
+          c?.clientWidth === w &&
+          c.clientHeight === h &&
+          frame?.width === c.width &&
+          frame.height === c.height
+        );
       },
       [width, height],
     );
@@ -127,6 +142,15 @@ async function checkDisplays(browser, url, touch) {
       await press('Keep playing');
       await page.getByText('2 tries left').waitFor();
     } else {
+      await resize(1120, 740);
+      await page.mouse.move(180, 320);
+      await page.mouse.wheel(0, 300);
+      await page.waitForFunction(
+        () => document.querySelector('dialog .overflow-y-auto')?.scrollTop > 0,
+      );
+      await resize(1120, 695);
+      await resize(1120, 740);
+      assert.equal(await page.evaluate(() => window.scrollY), 0);
       await press('Close settings');
     }
     await page.getByRole('dialog').waitFor({ state: 'hidden' });

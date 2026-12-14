@@ -1,14 +1,25 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+} from 'react';
 import { PerspectiveCamera } from 'three';
 import GlobeGL, { type GlobeMethods } from 'react-globe.gl';
 import { useReducedMotion } from 'framer-motion';
 import { getGeoJsonData } from '../../data/maps';
+import type { FeedbackState } from '../../types/game.types';
+import { getAnswerView } from './answerView';
 import { createRegionLayer } from './regionLayer';
 
 interface GlobeProps {
   regionsFound: string[];
   skippedRegions: string[];
-  flyToRegion: string | null;
+  feedback: FeedbackState | null;
   paused: boolean;
   onRegionClick: (region: string) => void;
   onReady: () => void;
@@ -33,7 +44,7 @@ function getTargetPixelRatio() {
 function Globe({
   regionsFound,
   skippedRegions,
-  flyToRegion,
+  feedback,
   paused,
   onRegionClick,
   onReady,
@@ -123,7 +134,7 @@ function Globe({
     };
   }, [onError]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const camera = globeRef.current?.camera();
     if (!(camera instanceof PerspectiveCamera)) return;
     // At the default orbit the globe spans ~64% of the viewport height.
@@ -139,8 +150,22 @@ function Globe({
 
   useEffect(() => {
     const globe = globeRef.current;
+    if (!globe || !paused) return;
+    const renderer = globe.renderer();
+    // globe.gl resizes asynchronously. Changing the drawing buffer clears it,
+    // so paint the new size once even when the animation loop is stopped.
+    const resize = new MutationObserver(() => {
+      renderer.render(globe.scene(), globe.camera());
+    });
+    resize.observe(renderer.domElement, { attributes: true, attributeFilter: ['width', 'height'] });
+    return () => resize.disconnect();
+  }, [paused]);
+
+  useEffect(() => {
+    const globe = globeRef.current;
     if (!globe) return;
     const sync = () => {
+      globe.controls().enabled = !paused && !document.hidden;
       if (paused || document.hidden) {
         cancelAnimationFrame(flight.current);
         flight.current = 0;
@@ -167,39 +192,36 @@ function Globe({
   }, [handleZoom, hideLabel]);
 
   useEffect(() => {
-    if (!flyToRegion || paused || document.hidden) return;
+    if (!feedback) return;
     const globe = globeRef.current;
-    if (!globe) return;
-    const focus = getGeoJsonData().features.find((f) => f.properties.name_long === flyToRegion)
-      ?.properties.focus;
-    if (!focus) return;
-    const { lat, lng, width, height } = focus;
-    const extent = Math.max(height, (width * window.innerHeight) / window.innerWidth);
+    if (!globe?.controls().enabled) return;
     const camera = globe.camera();
-    const scale = camera instanceof PerspectiveCamera ? camera.zoom : 1;
-    const altitude = Math.min(1.7, Math.max(0.14, extent * 0.045) * scale);
+    if (!(camera instanceof PerspectiveCamera)) return;
+    const start = globe.pointOfView();
+    const target = getAnswerView(start, feedback, camera, getGeoJsonData());
+    if (!target) return;
     if (reducedMotion) {
-      globe.pointOfView({ lat, lng, altitude });
+      globe.pointOfView(target);
       return;
     }
     // Use the short arc across the date line. A new gesture or skip cancels this flight.
-    const start = globe.pointOfView();
-    const delta = ((lng - start.lng + 540) % 360) - 180;
+    const delta = ((target.lng - start.lng + 540) % 360) - 180;
+    const duration = feedback.outcome === 'skip' ? 950 : 500;
     const startTime = performance.now();
     globe.controls().autoRotate = false;
     const move = (now: number) => {
-      const t = Math.min(1, Math.max(0, (now - startTime) / 950));
+      const t = Math.min(1, Math.max(0, (now - startTime) / duration));
       const blend = t * t * (3 - 2 * t);
       globe.pointOfView({
-        lat: start.lat + (lat - start.lat) * blend,
+        lat: start.lat + (target.lat - start.lat) * blend,
         lng: start.lng + delta * blend,
-        altitude: start.altitude + (altitude - start.altitude) * blend,
+        altitude: start.altitude + (target.altitude - start.altitude) * blend,
       });
       flight.current = t < 1 ? requestAnimationFrame(move) : 0;
     };
     flight.current = requestAnimationFrame(move);
     return stopFlight;
-  }, [flyToRegion, paused, reducedMotion, stopFlight]);
+  }, [feedback, reducedMotion, stopFlight]);
 
   const touchIds = useRef(new Set<number>());
   const down = useRef<{ id: number; x: number; y: number; time: number } | null>(null);
