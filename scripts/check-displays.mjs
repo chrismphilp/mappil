@@ -129,6 +129,9 @@ async function checkDisplays(browser, url, touch) {
     console.log('Tap, orientation change, About and Skip passed');
   }
   if (!touch) {
+    // Let Next finish link prefetches before the intentional reload. WebKit
+    // reports interrupted requests as access-control errors.
+    await page.waitForLoadState('networkidle');
     await page.unroute('**/data/globe-v1.json*');
     await page.route('**/data/globe-v1.json*', (route) =>
       route.fulfill({ status: 503, body: 'offline' }),
@@ -136,6 +139,7 @@ async function checkDisplays(browser, url, touch) {
     await page.reload();
     await page.getByRole('alert').filter({ hasText: 'map could not be loaded' }).waitFor();
     await page.unroute('**/data/globe-v1.json*');
+    await page.waitForLoadState('networkidle');
     await press('Retry');
     await page.locator('.game-hint').waitFor();
   }

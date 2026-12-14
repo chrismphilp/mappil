@@ -60,16 +60,16 @@ try {
   await page.goto(server.url + '/?daily=true');
   await page.waitForSelector('.starfield-background__nebula', { state: 'attached' });
   await page.waitForTimeout(650);
-  console.log(
-    browser.version(),
-    viewport,
-    await page.evaluate(() => {
-      const gl = Array.from(document.querySelectorAll('canvas'))
-        .map((c) => c.getContext('webgl2'))
-        .find(Boolean);
-      const debug = gl.getExtension('WEBGL_debug_renderer_info');
-      return debug && gl.getParameter(debug.UNMASKED_RENDERER_WEBGL);
-    }),
+  const adapter = await page.evaluate(() => {
+    const gl = Array.from(document.querySelectorAll('canvas'))
+      .map((c) => c.getContext('webgl2'))
+      .find(Boolean);
+    const debug = gl.getExtension('WEBGL_debug_renderer_info');
+    return debug && gl.getParameter(debug.UNMASKED_RENDERER_WEBGL);
+  });
+  console.log(browser.version(), viewport, adapter);
+  const software = /swiftshader|llvmpipe|softpipe|software rasterizer|basic render driver/i.test(
+    adapter || '',
   );
   const target = (await page.locator('body').innerText()).split('\n').slice(0, 5);
   console.log('Initial prompt', target);
@@ -83,7 +83,8 @@ try {
       .slice(1)
       .map((f, i) => f.time - frames[i].time)
       .sort((a, b) => a - b);
-    const p = (quantile) => Number(intervals[Math.floor((intervals.length - 1) * quantile)]?.toFixed(1));
+    const p = (quantile) =>
+      Number(intervals[Math.floor((intervals.length - 1) * quantile)]?.toFixed(1));
     const moving = new Set(frames.map((f) => f.orientation)).size;
     const jumps = frames.slice(1).map((f, i) => Math.abs(f.orientation - frames[i].orientation));
     const maxStep = Math.max(0, ...jumps);
@@ -101,7 +102,7 @@ try {
         over25ms: intervals.filter((t) => t > 25).length,
       }),
     );
-    if (name === 'paused') assert.equal(frames.length, 0);
+    if (name === 'paused' || name === 'idle') assert.equal(frames.length, 0);
     else {
       assert.ok(frames.length > 10, 'no rendering during ' + name);
       if (name === 'rotate') {
@@ -117,7 +118,9 @@ try {
         assert.ok(moving > 10, 'camera stalled during ' + name);
     }
   }
-  await measure('rotate', () => page.waitForTimeout(Number(process.env.ROTATE_MS ?? 4000)));
+  await measure(software ? 'idle' : 'rotate', () =>
+    page.waitForTimeout(Number(process.env.ROTATE_MS ?? 4000)),
+  );
   const x = viewport.width / 2,
     y = viewport.height / 2;
   const cdp = touchScreen && (await page.context().newCDPSession(page));
@@ -180,7 +183,8 @@ try {
   await measure('paused', () => page.waitForTimeout(900));
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
-  await measure('resume', () => page.waitForTimeout(1800));
+  if (software) await drag('resume', 1800);
+  else await measure('resume', () => page.waitForTimeout(1800));
   await measure('skip', async () => {
     const skip = page.getByRole('button', { name: 'Skip', exact: true });
     if (touchScreen) await skip.tap();

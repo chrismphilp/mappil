@@ -29,7 +29,7 @@ npm run test:displays -- --webkit
 npm run test:lighthouse
 ```
 
-The Lighthouse workflow runs three cold navigations per device profile on the homepage, `/play/` and `/world-map-quiz/`. It serves the static export with gzip compression. Each report must contain the `mappil-globe-ready` performance mark from the first WebGL render. The raw reports are available under `.lighthouse/` and in the workflow artifacts.
+The Lighthouse workflow reuses one browser process and runs three cold navigations per device profile on the homepage, `/play/` and `/world-map-quiz/`. Lighthouse resets storage between navigations. The server uses gzip compression and the audit checks that each navigation transfers the map. Each report must contain the `mappil-globe-ready` performance mark from the first WebGL render. The raw reports are available under `.lighthouse/` and in the workflow artifacts.
 
 | Regression check | Mobile | Desktop |
 | --- | ---: | ---: |
@@ -50,5 +50,7 @@ npm run bench:globe -- --mobile --landscape
 npm run bench:globe -- --tablet
 npm run bench:globe -- --tablet --landscape
 ```
+
+On CPU-only WebGL renderers such as SwiftShader, the globe stays still until the player interacts. Dragging, zooming, answer highlights and camera flights still render. Run `SOFTWARE=1 npm run bench:globe -- --mobile` to exercise this path in the Chromium headless shell. With reduced motion enabled, the globe also rests between interactions and moves directly to a skipped country.
 
 Set `ROTATE_MS=20000` for a longer rotation sample or `MAX_FRAME_MS=25` to enforce a frame interval budget on a 60 Hz test machine. These timings measure submitted frames. Physical devices and displays may behave differently.

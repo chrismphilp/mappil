@@ -7,7 +7,7 @@ interface GlobeProps {
   flyToRegion: string | null;
   paused: boolean;
   onRegionClick: (region: string) => void;
-  onReady: () => void;
+  onReady: (software: boolean) => void;
   onError: () => void;
 }
 

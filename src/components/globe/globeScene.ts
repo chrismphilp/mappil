@@ -16,8 +16,21 @@ import { createRegionLayer } from './regionLayer';
 const RADIUS = 100;
 const DEG = Math.PI / 180;
 
-export function createGlobeScene(canvas: HTMLCanvasElement, map: WorldMap, onReady: () => void) {
+export function createGlobeScene(
+  canvas: HTMLCanvasElement,
+  map: WorldMap,
+  onReady: (software: boolean) => void,
+) {
   const renderer = new WebGLRenderer({ canvas, alpha: true, powerPreference: 'high-performance' });
+  // CPU rasterizers can spend longer drawing each idle frame than processing
+  // input. Keep the same mesh and controls, but only draw on demand there.
+  const gl = renderer.getContext();
+  const debug = gl.getExtension('WEBGL_debug_renderer_info');
+  const software =
+    debug &&
+    /swiftshader|llvmpipe|softpipe|software rasterizer|basic render driver/i.test(
+      gl.getParameter(debug.UNMASKED_RENDERER_WEBGL),
+    );
   const camera = new PerspectiveCamera(50, 1, 0.1, 600);
   camera.position.setFromSphericalCoords(350, 75 * DEG, 0);
   const controls = new OrbitControls(camera, canvas);
@@ -68,40 +81,54 @@ export function createGlobeScene(canvas: HTMLCanvasElement, map: WorldMap, onRea
   let previous = 0;
   let flight: ((now: number) => void) | undefined;
 
+  function requestFrame() {
+    if (!frame && !paused && !document.hidden) frame = requestAnimationFrame(draw);
+  }
+
   function resize() {
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
     if (!width || !height) return;
     const coarse = window.matchMedia('(pointer: coarse)').matches;
-    const ratio = Math.min(window.devicePixelRatio || 1, width < 768 || coarse ? 1 : 1.5);
+    const ratio = Math.min(
+      window.devicePixelRatio || 1,
+      software || width < 768 || coarse ? 1 : 1.5,
+    );
     renderer.setDrawingBufferSize(width, height, ratio);
     camera.aspect = width / height;
     // Change only projection on tall screens, preserving the orbit and pinch distance.
     camera.zoom = Math.min(1, camera.aspect / 0.7);
     camera.updateProjectionMatrix();
+    requestFrame();
   }
 
   function draw(now: number) {
+    frame = 0;
     if (paused || document.hidden) return;
     const dt = previous ? Math.min((now - previous) / 1000, 0.05) : 0;
     previous = now;
     flight?.(now);
-    controls.autoRotate = !flight && !reducedMotion.matches && camera.position.length() >= 280;
+    const animate = !software && !reducedMotion.matches;
+    controls.autoRotate = animate && !flight && camera.position.length() >= 280;
     controls.update(dt);
     renderer.render(scene, camera);
     if (!ready) {
       ready = true;
       performance.mark('mappil-globe-ready');
-      onReady();
+      onReady(Boolean(software));
     }
-    frame = requestAnimationFrame(draw);
+    // Maintain frame pacing across automatic rotation, zoom and skip transitions.
+    // In on-demand mode, the controls request frames until damping settles.
+    if (animate || flight) requestFrame();
+    if (!frame) previous = 0;
   }
 
   function sync() {
     cancelAnimationFrame(frame);
+    frame = 0;
     previous = 0;
     controls.enabled = !paused && !document.hidden;
-    if (controls.enabled) frame = requestAnimationFrame(draw);
+    if (controls.enabled) requestFrame();
     else flight = undefined;
   }
 
@@ -119,6 +146,7 @@ export function createGlobeScene(canvas: HTMLCanvasElement, map: WorldMap, onRea
     // Take the shorter arc across the antimeridian.
     const delta = ((lng * DEG - start.theta + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
     const startTime = performance.now();
+    requestFrame();
     flight = (now) => {
       const t = reducedMotion.matches ? 1 : Math.min(1, Math.max(0, (now - startTime) / 950));
       const blend = t * t * (3 - 2 * t);
@@ -135,10 +163,15 @@ export function createGlobeScene(canvas: HTMLCanvasElement, map: WorldMap, onRea
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', sync);
   controls.addEventListener('start', stopFlight);
+  controls.addEventListener('change', requestFrame);
+  reducedMotion.addEventListener('change', requestFrame);
   return {
     focus,
     stopFlight,
-    update: layer.update,
+    update(...args: Parameters<typeof layer.update>) {
+      layer.update(...args);
+      requestFrame();
+    },
     select: (x: number, y: number) => layer.select(camera, x, y),
     setPaused(value: boolean) {
       paused = value;
@@ -149,6 +182,8 @@ export function createGlobeScene(canvas: HTMLCanvasElement, map: WorldMap, onRea
       document.removeEventListener('visibilitychange', sync);
       window.removeEventListener('resize', resize);
       controls.removeEventListener('start', stopFlight);
+      controls.removeEventListener('change', requestFrame);
+      reducedMotion.removeEventListener('change', requestFrame);
       controls.dispose();
       layer.dispose();
       earth.dispose();

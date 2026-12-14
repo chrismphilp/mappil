@@ -68,7 +68,7 @@ const GameContent: FC<GameContentProps> = ({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [backgroundVisible, setBackgroundVisible] = useState(false);
+  const [background, setBackground] = useState<'static' | 'animated' | null>(null);
   const { isMobile, isCoarsePointer } = useIsMobileViewport();
   const [contextLost, setContextLost] = useState(false);
   const handleError = useCallback(() => setContextLost(true), []);
@@ -148,19 +148,23 @@ const GameContent: FC<GameContentProps> = ({
       searchParams,
     ],
   );
-  const handleGlobeReady = useCallback(() => {
-    setBackgroundVisible(true);
-    onGlobeReady();
-  }, [onGlobeReady]);
+  const blocked = paused || settingsOpen || leaderboardOpen || profileOpen || isCompletionReady;
+  const handleGlobeReady = useCallback(
+    (software: boolean) => {
+      setBackground(software ? 'static' : 'animated');
+      onGlobeReady();
+    },
+    [onGlobeReady],
+  );
 
   if (contextLost)
     return <LoadFailure message="The graphics context was lost. Reload to restart the globe." />;
   return (
     <div className="fixed inset-0 bg-transparent overflow-hidden">
-      {backgroundVisible && <StarfieldBackground />}
-      <ShootingStarsBackground enabled={backgroundVisible} />
+      {background && <StarfieldBackground paused={blocked || background === 'static'} />}
+      <ShootingStarsBackground enabled={background === 'animated' && !blocked} />
       <Globe
-        paused={paused || settingsOpen || leaderboardOpen || profileOpen || isCompletionReady}
+        paused={blocked}
         onError={handleError}
         regionsFound={state.regionsFound}
         flyToRegion={state.feedback?.outcome === 'skip' ? state.feedback.skippedRegion : null}
@@ -183,7 +187,7 @@ const GameContent: FC<GameContentProps> = ({
         challengeType={state.challengeType}
       />
 
-      {backgroundVisible && showHint && !state.feedback && !state.gameOver && (
+      {background && showHint && !state.feedback && !state.gameOver && (
         <div className="game-notices fixed z-20 flex justify-center pointer-events-none">
           <button
             type="button"

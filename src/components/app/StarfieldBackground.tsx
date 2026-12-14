@@ -109,8 +109,8 @@ const getTwinkleStyle = (star: TwinkleStar): CSSProperties =>
     ['--twinkle-max' as string]: star.maxOpacity.toString(),
   }) as CSSProperties;
 
-const StarfieldBackground = () => (
-  <div aria-hidden="true" style={containerStyle}>
+const StarfieldBackground = ({ paused = false }) => (
+  <div aria-hidden="true" className={paused ? 'starfield-paused' : undefined} style={containerStyle}>
     <div style={baseLayerStyle} />
     <div className="starfield-background__nebula starfield-background__nebula--primary" style={nebulaPrimaryStyle} />
     <div
