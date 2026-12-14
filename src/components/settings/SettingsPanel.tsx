@@ -1,6 +1,5 @@
 import { FC, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { createFriendChallenge } from '../../lib/friendChallenge';
 import { describeRuleset } from '../../lib/ruleset';
 import ShareLink from '../game/ShareLink';
 import { shareChallengeLink } from '../../lib/share';
@@ -141,6 +140,7 @@ const SettingsPanel: FC<SettingsPanelProps> = ({
     try {
       let url = shared?.key === shareKey ? shared.url : '';
       if (!url) {
+        const { createFriendChallenge } = await import('../../lib/friendChallenge');
         const shareId = await createFriendChallenge(
           publicUsernameValidation.normalized,
           difficulty,

@@ -108,6 +108,16 @@ async function checkDisplays(browser, url, touch) {
     assert.deepEqual(issues, [], width + '×' + height + ' ' + issues.join(', '));
   }
   console.log(touch ? 'Touch' : 'Desktop', sizes.map((s) => s.join('×')).join(' '));
+  // The very first Settings click must work with just the loaded game.
+  await page.context().setOffline(true);
+  try {
+    await press('Settings');
+    await press('Close settings');
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    assert.ok(await initialCanvas.evaluate((c) => c.isConnected), 'Settings remounted the globe');
+  } finally {
+    await page.context().setOffline(false);
+  }
   if (touch) {
     await press(/Got it/);
     await resize(390, 844);

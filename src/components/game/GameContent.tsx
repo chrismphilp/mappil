@@ -12,6 +12,7 @@ import { ChallengeType, ContinentFilter, Difficulty, GameMode } from '../../type
 import HUD from './HUD';
 import FeedbackOverlay from './FeedbackOverlay';
 import SettingsButton from '../settings/SettingsButton';
+import SettingsPanel from '../settings/SettingsPanel';
 import LeaderboardButton from '../leaderboard/LeaderboardButton';
 import QuitChallengeButton from './QuitChallengeButton';
 import ShootingStarsBackground from '../app/ShootingStarsBackground';
@@ -19,7 +20,6 @@ import StarfieldBackground from '../app/StarfieldBackground';
 import ProfileButton from '../profile/ProfileButton';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 
-const SettingsPanel = lazy(() => import('../settings/SettingsPanel'));
 const LeaderboardModal = lazy(() => import('../leaderboard/LeaderboardModal'));
 const GameCompleteModal = lazy(() => import('./GameCompleteModal'));
 const ProfilePanel = lazy(() => import('../profile/ProfilePanel'));
@@ -216,16 +216,14 @@ const GameContent: FC<GameContentProps> = ({
 
         {settingsOpen && (
           <Modal label="Settings" onClose={() => setSettingsOpen(false)}>
-            <Suspense fallback={<LoadingOverlay label="Opening settings" />}>
-              <SettingsPanel
-                open
-                onClose={() => setSettingsOpen(false)}
-                difficulty={state.difficulty}
-                continent={state.continent}
-                gameMode={state.gameMode}
-                onStart={startFreePlay}
-              />
-            </Suspense>
+            <SettingsPanel
+              open
+              onClose={() => setSettingsOpen(false)}
+              difficulty={state.difficulty}
+              continent={state.continent}
+              gameMode={state.gameMode}
+              onStart={startFreePlay}
+            />
           </Modal>
         )}
         {complete && (
