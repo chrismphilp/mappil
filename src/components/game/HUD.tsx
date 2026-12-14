@@ -114,7 +114,7 @@ const HUD: FC<HUDProps> = ({
                 className="game-country min-w-0 max-w-full text-base font-bold text-white sm:text-xl"
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <span className="min-w-0 break-words">{regionToFind ?? 'All done!'}</span>
+                  <span className="min-w-0 wrap-break-word">{regionToFind ?? 'All done!'}</span>
                   {regionFlag && (
                     <span aria-hidden="true" className="shrink-0 text-[1.1em] leading-none">
                       {regionFlag}

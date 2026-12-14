@@ -13,9 +13,9 @@ interface GlobeProps {
 
 function Globe({ regionsFound, flyToRegion, paused, onRegionClick, onReady, onError }: GlobeProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const scene = useRef<ReturnType<typeof createGlobeScene>>();
+  const scene = useRef<ReturnType<typeof createGlobeScene> | undefined>(undefined);
   const label = useRef<HTMLDivElement>(null);
-  const hoverTimer = useRef<number>();
+  const hoverTimer = useRef<number | undefined>(undefined);
   const hideLabel = useCallback(() => {
     window.clearTimeout(hoverTimer.current);
     if (label.current) label.current.hidden = true;
