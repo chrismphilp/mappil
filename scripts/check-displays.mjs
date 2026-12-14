@@ -52,6 +52,7 @@ async function checkDisplays(browser, url, touch) {
   const canvas = page.locator('canvas[aria-label="Interactive world globe"]');
   await page.locator('.game-hint').waitFor();
   await button('Skip').waitFor();
+  assert.equal(await page.locator('#about, [aria-label="About Mappil"]').count(), 0);
   const initialCanvas = await canvas.elementHandle();
 
   async function resize(width, height) {
@@ -84,7 +85,6 @@ async function checkDisplays(browser, url, touch) {
         if (!prompt.textContent.includes(country) || !visible(prompt))
           issues.push('missing prompt');
         for (const el of document.querySelectorAll('button')) {
-          if (el.closest('#about')) continue;
           if (!el.offsetWidth) continue;
           const r = el.getBoundingClientRect();
           const label = el.getAttribute('aria-label') || el.innerText;
@@ -120,17 +120,18 @@ async function checkDisplays(browser, url, touch) {
     await resize(844, 390);
     await page.getByText('2 tries left').waitFor();
     await resize(768, 1024);
-    await press('About Mappil');
+    await press('Profile');
+    await button('Close profile').waitFor();
     await resize(1024, 768);
-    await page.keyboard.press('Escape');
+    await press('Close profile');
+    await button('Close profile').waitFor({ state: 'hidden' });
     await resize(320, 568);
     await press('Skip');
     await page.getByText('Skipping ahead').waitFor();
-    console.log('Tap, orientation change, About and Skip passed');
+    console.log('Tap, orientation change, Profile and Skip passed');
   }
   if (!touch) {
-    // Let Next finish link prefetches before the intentional reload. WebKit
-    // reports interrupted requests as access-control errors.
+    // WebKit reports requests interrupted by the reload as access-control errors.
     await page.waitForLoadState('networkidle');
     await page.unroute('**/data/globe-v1.json*');
     await page.route('**/data/globe-v1.json*', (route) =>

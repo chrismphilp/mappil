@@ -7,15 +7,11 @@ import { ContinentFilter, Difficulty, GameMode, ChallengeType } from '../../type
 import { LoadFailure } from '../../components/app/LoadFailure';
 import GameContent from '../../components/game/GameContent';
 import { getDailyChallengeConfig } from '../../lib/dailyChallenge';
+import type { LandingGameProps } from '../../lib/landingContent';
 import type { FriendChallenge } from '../../lib/friendChallenge';
 import { SUPABASE_UNAVAILABLE_MESSAGE } from '../../lib/supabase';
 
-interface PlayPageProps {
-  continent?: ContinentFilter;
-  difficulty?: Difficulty;
-  gameMode?: GameMode;
-  dailyChallenge?: boolean;
-  paused?: boolean;
+interface PlayPageProps extends LandingGameProps {
   setStatus: (status: string | null) => void;
 }
 
@@ -84,7 +80,6 @@ export default function PlayPage(props: PlayPageProps) {
   return (
     <GameContent
       key={challengeId ?? daily?.challengeId ?? 'free'}
-      paused={props.paused ?? false}
       onGlobeReady={handleReady}
       initialContinent={
         friend?.continent ??

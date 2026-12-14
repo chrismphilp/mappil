@@ -4,19 +4,11 @@ import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { LoadBoundary } from './LoadFailure';
 import LoadingOverlay from './LoadingOverlay';
-import type { ContinentFilter, Difficulty, GameMode } from '../../types/game.types';
+import type { LandingGameProps } from '../../lib/landingContent';
 
 const PlayPage = dynamic(() => import('../../views/app/PlayPage'), { ssr: false });
 
-interface GameViewportClientProps {
-  continent?: ContinentFilter;
-  difficulty?: Difficulty;
-  gameMode?: GameMode;
-  dailyChallenge?: boolean;
-  paused?: boolean;
-}
-
-export default function GameViewportClient(props: GameViewportClientProps) {
+export default function GameViewportClient(props: LandingGameProps) {
   // Keep a single set of instructions visible from the static HTML until the
   // renderer has submitted its first frame, even while the game bundle loads.
   const [status, setStatus] = useState<string | null>('Loading the map');

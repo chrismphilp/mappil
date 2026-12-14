@@ -22,7 +22,6 @@ import { LoadFailure } from '../app/LoadFailure';
 
 interface GameContentProps {
   onGlobeReady: () => void;
-  paused: boolean;
   initialContinent?: ContinentFilter;
   initialDifficulty?: Difficulty;
   initialGameMode?: GameMode;
@@ -34,7 +33,6 @@ interface GameContentProps {
 
 const GameContent: FC<GameContentProps> = ({
   onGlobeReady,
-  paused,
   initialContinent = ContinentFilter.WORLD,
   initialDifficulty = Difficulty.MEDIUM,
   initialGameMode = GameMode.QUICK,
@@ -148,7 +146,7 @@ const GameContent: FC<GameContentProps> = ({
       searchParams,
     ],
   );
-  const blocked = paused || settingsOpen || leaderboardOpen || profileOpen || isCompletionReady;
+  const blocked = settingsOpen || leaderboardOpen || profileOpen || isCompletionReady;
   const handleGlobeReady = useCallback(
     (software: boolean) => {
       setBackground(software ? 'static' : 'animated');

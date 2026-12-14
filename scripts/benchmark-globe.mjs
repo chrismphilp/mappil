@@ -178,10 +178,10 @@ try {
       'gesture changed prompt',
     );
   }
-  await page.getByRole('button', { name: 'About Mappil', exact: true }).click();
+  await page.getByRole('button', { name: 'Profile', exact: true }).click();
   await page.waitForTimeout(500);
   await measure('paused', () => page.waitForTimeout(900));
-  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Close profile', exact: true }).click();
   await page.waitForTimeout(400);
   if (software) await drag('resume', 1800);
   else await measure('resume', () => page.waitForTimeout(1800));
