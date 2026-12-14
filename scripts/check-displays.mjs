@@ -108,16 +108,6 @@ async function checkDisplays(browser, url, touch) {
     assert.deepEqual(issues, [], width + '×' + height + ' ' + issues.join(', '));
   }
   console.log(touch ? 'Touch' : 'Desktop', sizes.map((s) => s.join('×')).join(' '));
-  // The very first Settings click must work with just the loaded game.
-  await page.context().setOffline(true);
-  try {
-    await press('Settings');
-    await press('Close settings');
-    await page.getByRole('dialog').waitFor({ state: 'hidden' });
-    assert.ok(await initialCanvas.evaluate((c) => c.isConnected), 'Settings remounted the globe');
-  } finally {
-    await page.context().setOffline(false);
-  }
   if (touch) {
     await press(/Got it/);
     await resize(390, 844);
@@ -125,11 +115,27 @@ async function checkDisplays(browser, url, touch) {
     await page.touchscreen.tap(221, 332);
     await page.getByText('2 tries left').waitFor();
     await resize(844, 390);
+  }
+
+  // First open must work offline, including cancelling a rule change mid-game.
+  await page.context().setOffline(true);
+  try {
     await press('Settings');
-    await press('N. America');
-    await resize(768, 1024);
-    await press('Keep playing');
-    await page.getByText('2 tries left').waitFor();
+    if (touch) {
+      await press('N. America');
+      await resize(768, 1024);
+      await press('Keep playing');
+      await page.getByText('2 tries left').waitFor();
+    } else {
+      await press('Close settings');
+    }
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    assert.ok(await initialCanvas.evaluate((c) => c.isConnected), 'Settings remounted the globe');
+  } finally {
+    await page.context().setOffline(false);
+  }
+
+  if (touch) {
     for (const [open, close] of [
       ['Profile', 'Close profile'],
       ['Leaderboard', 'Close leaderboard'],
