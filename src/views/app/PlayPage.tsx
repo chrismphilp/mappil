@@ -8,22 +8,15 @@ import LoadingOverlay from '../../components/app/LoadingOverlay';
 import { LoadFailure } from '../../components/app/LoadFailure';
 import GameContent, { preloadGlobe } from '../../components/game/GameContent';
 import { getDailyChallengeConfig } from '../../lib/dailyChallenge';
+import type { LandingGameProps } from '../../lib/landingContent';
 import type { FriendChallenge } from '../../lib/friendChallenge';
 import { SUPABASE_UNAVAILABLE_MESSAGE } from '../../lib/supabase';
-
-interface PlayPageProps {
-  continent?: ContinentFilter;
-  difficulty?: Difficulty;
-  gameMode?: GameMode;
-  dailyChallenge?: boolean;
-  paused?: boolean;
-}
 
 function option<T extends string>(value: string | null, allowed: T[], fallback: T) {
   return allowed.find((item) => item === value) ?? fallback;
 }
 
-export default function PlayPage(props: PlayPageProps) {
+export default function PlayPage(props: LandingGameProps) {
   const query = useSearchParams();
   const challengeId = query?.get('challenge');
   const isDaily = !challengeId && (props.dailyChallenge || query?.get('daily') === 'true');
@@ -105,7 +98,6 @@ export default function PlayPage(props: PlayPageProps) {
       {data.stage === 'ready' && moduleLoaded && !waitingForFriend && (
         <GameContent
           key={challengeId ?? daily?.challengeId ?? 'free'}
-          paused={props.paused ?? false}
           onGlobeReady={handleReady}
           initialContinent={
             friend?.continent ??

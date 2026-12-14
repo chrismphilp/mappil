@@ -14,8 +14,8 @@ export function LoadFailure({ message }: { message: string }) {
       >
         Retry
       </button>
-      <a className="text-cyan-300 underline" href="/#about">
-        How to play
+      <a className="text-cyan-300 underline" href="/">
+        Return home
       </a>
     </div>
   );

@@ -53,6 +53,7 @@ async function checkDisplays(browser, url, touch) {
   const press = (name) => (touch ? button(name).tap() : button(name).click());
   const canvas = page.locator('.scene-container canvas');
   await button('Skip').waitFor();
+  assert.equal(await page.locator('#about, [aria-label="About Mappil"]').count(), 0);
   const initialCanvas = await canvas.elementHandle();
 
   async function resize(width, height) {
@@ -122,7 +123,6 @@ async function checkDisplays(browser, url, touch) {
     for (const [open, close] of [
       ['Profile', 'Close profile'],
       ['Leaderboard', 'Close leaderboard'],
-      ['About Mappil', 'Close About Mappil'],
     ]) {
       await press(open);
       await resize(1024, 768);

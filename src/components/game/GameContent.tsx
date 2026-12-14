@@ -30,7 +30,6 @@ const Globe = lazy(loadGlobe);
 
 interface GameContentProps {
   onGlobeReady: () => void;
-  paused: boolean;
   initialContinent?: ContinentFilter;
   initialDifficulty?: Difficulty;
   initialGameMode?: GameMode;
@@ -42,7 +41,6 @@ interface GameContentProps {
 
 const GameContent: FC<GameContentProps> = ({
   onGlobeReady,
-  paused,
   initialContinent = ContinentFilter.WORLD,
   initialDifficulty = Difficulty.MEDIUM,
   initialGameMode = GameMode.QUICK,
@@ -79,7 +77,7 @@ const GameContent: FC<GameContentProps> = ({
   const [backgroundVisible, setBackgroundVisible] = useState(false);
   const { isMobile, isCoarsePointer } = useIsMobileViewport();
   const complete = state.completionPhase === 'complete';
-  const blocked = paused || settingsOpen || leaderboardOpen || profileOpen || complete;
+  const blocked = settingsOpen || leaderboardOpen || profileOpen || complete;
   const [contextLost, setContextLost] = useState(false);
   const handleError = useCallback(() => setContextLost(true), []);
   const [showHint, setShowHint] = useState(() => {
@@ -102,7 +100,7 @@ const GameContent: FC<GameContentProps> = ({
   }, [showHint, state.startTime, dismissHint]);
 
   // Record the result even when the optional results bundle is slow to load.
-  const recorded = useRef<string>();
+  const recorded = useRef<string | undefined>(undefined);
   const [runResult, setRunResult] = useState<RecordRunResult | null>(null);
   useEffect(() => {
     if (!state.gameOver || state.practiceRegions || recorded.current === state.runId) return;

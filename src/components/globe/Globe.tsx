@@ -39,13 +39,13 @@ function Globe({
   onReady,
   onError,
 }: GlobeProps) {
-  const globeRef = useRef<GlobeMethods>();
-  const layer = useRef<ReturnType<typeof createRegionLayer>>();
+  const globeRef = useRef<GlobeMethods | undefined>(undefined);
+  const layer = useRef<ReturnType<typeof createRegionLayer> | undefined>(undefined);
   const label = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState(getViewportDimensions);
   const reducedMotion = useReducedMotion();
   const flight = useRef(0);
-  const hoverTimer = useRef<number>();
+  const hoverTimer = useRef<number | undefined>(undefined);
   const hideLabel = useCallback(() => {
     window.clearTimeout(hoverTimer.current);
     if (label.current) label.current.hidden = true;
