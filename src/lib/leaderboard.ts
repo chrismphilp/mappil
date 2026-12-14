@@ -4,7 +4,7 @@ import { isMissingSupabaseColumnError } from './supabaseSchemaCompat';
 import { getSafeDisplayUsername } from './usernameModeration';
 
 export const LEADERBOARD_LIMIT = 20;
-const RAW_FETCH_LIMIT = 500;
+const PAGE_SIZE = 500;
 
 export interface ScoreEntry {
   id: string;
@@ -96,32 +96,6 @@ const LEGACY_LEADERBOARD_SELECT = `
       is_daily_challenge
     `;
 
-type LegacyScoreEntry = Omit<ScoreEntry, 'display_username' | 'username_redacted'>;
-
-function sortEntries(left: ScoreEntry, right: ScoreEntry): number {
-  return (
-    right.score - left.score ||
-    left.errors - right.errors ||
-    left.duration_secs - right.duration_secs ||
-    right.best_streak - left.best_streak ||
-    left.created_at.localeCompare(right.created_at)
-  );
-}
-
-function collapseBestAttempts(entries: ScoreEntry[]): ScoreEntry[] {
-  const bestByPlayer = new Map<string, ScoreEntry>();
-
-  for (const entry of entries) {
-    const identity = entry.player_id || `legacy:${entry.username.trim().toLowerCase()}`;
-
-    if (!bestByPlayer.has(identity)) {
-      bestByPlayer.set(identity, entry);
-    }
-  }
-
-  return Array.from(bestByPlayer.values()).sort(sortEntries);
-}
-
 function buildLeaderboardGap(
   currentEntry: ScoreEntry,
   aboveEntry: ScoreEntry,
@@ -151,20 +125,6 @@ export function getScoreEntryDisplayName(entry: ScoreEntry): string {
   });
 }
 
-function normalizeScoreEntry(entry: ScoreEntry | LegacyScoreEntry): ScoreEntry {
-  return {
-    ...entry,
-    display_username:
-      'display_username' in entry
-        ? (entry.display_username ?? entry.username)
-        : entry.username,
-    username_redacted:
-      'username_redacted' in entry
-        ? (entry.username_redacted ?? false)
-        : false,
-  };
-}
-
 export async function fetchLeaderboard(
   difficulty?: string,
   continent?: string,
@@ -172,8 +132,23 @@ export async function fetchLeaderboard(
   challengeId?: string,
   currentPlayerId?: string,
 ): Promise<LeaderboardResult> {
-  const supabase = getSupabase();
-  const buildQuery = (selectColumns: string) => {
+  const supabase = await getSupabase();
+  const standings = await supabase.rpc('leaderboard_standings', {
+    p_difficulty: difficulty ?? null,
+    p_continent: continent ?? null,
+    p_game_mode: gameMode ?? null,
+    p_challenge_id: challengeId ?? null,
+    p_player_id: currentPlayerId ?? null,
+  });
+  if (!standings.error) {
+    const rows = standings.data as (ScoreEntry & { total_players: number })[];
+    return buildResult(rows, currentPlayerId, rows[0]?.total_players ?? 0);
+  }
+  if (!['PGRST202', '42883'].includes(standings.error.code)) throw standings.error;
+
+  // Compatibility for deployments awaiting the migration. Keep only one row
+  // per player while paging, including when one player fills an entire page.
+  const buildQuery = (selectColumns: string, offset: number) => {
     let query = supabase.from('scores').select(selectColumns);
 
     if (challengeId) {
@@ -199,28 +174,34 @@ export async function fetchLeaderboard(
       .order('duration_secs', { ascending: true })
       .order('best_streak', { ascending: false })
       .order('created_at', { ascending: true })
-      .limit(RAW_FETCH_LIMIT);
+      .order('id', { ascending: true })
+      .range(offset, offset + PAGE_SIZE - 1);
   };
 
-  const primaryResult = await buildQuery(LEADERBOARD_SELECT);
-  let scoreRows: (ScoreEntry | LegacyScoreEntry)[] = (primaryResult.data ??
-    []) as unknown as ScoreEntry[];
-  let error = primaryResult.error;
-
-  if (error && isMissingSupabaseColumnError(error, SCORE_MODERATED_COLUMNS)) {
-    const fallbackResult = await buildQuery(LEGACY_LEADERBOARD_SELECT);
-    scoreRows = (fallbackResult.data ?? []) as unknown as LegacyScoreEntry[];
-    error = fallbackResult.error;
+  const best = new Map<string, ScoreEntry>();
+  let columns = LEADERBOARD_SELECT;
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    let page = await buildQuery(columns, offset);
+    if (page.error && isMissingSupabaseColumnError(page.error, SCORE_MODERATED_COLUMNS)) {
+      columns = LEGACY_LEADERBOARD_SELECT;
+      page = await buildQuery(columns, offset);
+    }
+    if (page.error) throw page.error;
+    const rows = page.data as unknown as ScoreEntry[];
+    for (const entry of rows) {
+      const identity = entry.player_id || 'legacy:' + entry.username.trim().toLowerCase();
+      if (!best.has(identity)) best.set(identity, entry);
+    }
+    if (rows.length < PAGE_SIZE) break;
   }
+  return buildResult([...best.values()], currentPlayerId, best.size);
+}
 
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  const rankedEntries = collapseBestAttempts(scoreRows.map(normalizeScoreEntry)).map((entry, index) => ({
+function buildResult(rows: ScoreEntry[], currentPlayerId: string | undefined, totalPlayers: number): LeaderboardResult {
+  const rankedEntries = rows.map((entry, index) => ({
     ...entry,
-    rank: index + 1,
-    isCurrentPlayer: currentPlayerId ? entry.player_id === currentPlayerId : false,
+    rank: entry.rank ?? index + 1,
+    isCurrentPlayer: !!currentPlayerId && entry.player_id === currentPlayerId,
   }));
 
   const playerIndex = currentPlayerId
@@ -236,6 +217,6 @@ export async function fetchLeaderboard(
     entries: rankedEntries.slice(0, LEADERBOARD_LIMIT),
     playerEntry,
     playerGap,
-    totalPlayers: rankedEntries.length,
+    totalPlayers,
   };
 }

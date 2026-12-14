@@ -28,7 +28,12 @@ const FeedbackOverlay: FC<FeedbackOverlayProps> = ({ feedback, currentGuessError
   }, [feedback]);
 
   useEffect(() => {
-    if (!feedback || feedback.outcome !== 'correct' || feedback.streak < 4) {
+    if (
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      !feedback ||
+      feedback.outcome !== 'correct' ||
+      feedback.streak < 4
+    ) {
       return;
     }
 
@@ -38,8 +43,11 @@ const FeedbackOverlay: FC<FeedbackOverlayProps> = ({ feedback, currentGuessError
 
     import('canvas-confetti').then(({ default: confetti }) => {
       confetti({
-        particleCount: particleCountBase + feedback.streak * particleCountMultiplier,
-        spread: 58 + feedback.streak * 4,
+        particleCount: Math.min(
+          isCoarsePointer ? 50 : 110,
+          particleCountBase + feedback.streak * particleCountMultiplier,
+        ),
+        spread: Math.min(100, 58 + feedback.streak * 4),
         origin: { y: 0.28 },
         colors: ['#34d399', '#38bdf8', '#fbbf24', '#fb7185'],
         scalar: 0.84 + intensity,
@@ -84,6 +92,7 @@ const FeedbackOverlay: FC<FeedbackOverlayProps> = ({ feedback, currentGuessError
   return (
     <AnimatePresence>
       <motion.div
+        role="status"
         key={`feedback-${revisionRef.current}`}
         initial={{ opacity: 0, scale: 0.58, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}

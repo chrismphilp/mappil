@@ -146,3 +146,25 @@ body {
   padding: 6px 12px !important;
   pointer-events: none !important;
 }
+
+.game-dialog {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  background: transparent;
+  color: inherit;
+  overflow: hidden;
+}
+
+.game-dialog::backdrop {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .animate-spin, .animate-pulse { animation: none; }
+}

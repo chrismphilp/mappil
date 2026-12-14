@@ -190,9 +190,7 @@ const LeaderboardModal: FC<LeaderboardModalProps> = ({
 
     fetchLeaderboard(
       filterDifficulty || undefined,
-      filterContinent === ContinentFilter.WORLD
-        ? undefined
-        : filterContinent || undefined,
+      filterContinent || undefined,
       filterGameMode || undefined,
       challengeId,
       profile.playerId,

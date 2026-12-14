@@ -18,6 +18,7 @@ function OptionSelector<T extends string>({
       {options.map((opt) => (
         <motion.button
           key={opt}
+          aria-pressed={selected === opt}
           whileHover={{ scale: 1.02, y: -1 }}
           whileTap={{ scale: 0.95 }}
           onClick={() => onChange(opt)}

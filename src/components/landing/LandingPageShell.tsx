@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import Modal from '../app/Modal';
 import GameViewportClient from '../app/GameViewportClient';
 import { LandingPageContent } from '../../lib/landingContent';
 
@@ -11,6 +12,10 @@ interface LandingPageShellProps {
 
 const LandingPageShell = ({ content }: LandingPageShellProps) => {
   const [showAbout, setShowAbout] = useState(false);
+
+  useEffect(() => {
+    if (window.location.hash === '#about') setShowAbout(true);
+  }, []);
 
   useEffect(() => {
     if (!showAbout || typeof document === 'undefined') {
@@ -34,7 +39,7 @@ const LandingPageShell = ({ content }: LandingPageShellProps) => {
       id="top"
       className="relative min-h-screen overflow-x-hidden selection:bg-blue-500/30"
     >
-      <GameViewportClient {...content.gameProps} />
+      <GameViewportClient {...content.gameProps} paused={showAbout} />
 
       <div className="relative z-0 min-h-screen pointer-events-none">
         <div className="absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent" />
@@ -73,11 +78,7 @@ const LandingPageShell = ({ content }: LandingPageShellProps) => {
         </button>
       </div>
 
-      <div
-        className={`fixed inset-0 z-40 transition-opacity duration-200 ${
-          showAbout ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-        }`}
-      >
+      <Modal label="About Mappil" open={showAbout} onClose={() => setShowAbout(false)}>
         <div
           className="absolute inset-0 bg-slate-950/78 backdrop-blur-md"
           onClick={() => setShowAbout(false)}
@@ -113,7 +114,7 @@ const LandingPageShell = ({ content }: LandingPageShellProps) => {
 
               <header className="text-center space-y-6">
                 {content.backLink && (
-                  <Link
+                  <Link prefetch={false}
                     href={content.backLink.href}
                     className="inline-flex text-blue-400 hover:text-blue-300 font-semibold tracking-wide uppercase text-sm"
                   >
@@ -125,6 +126,7 @@ const LandingPageShell = ({ content }: LandingPageShellProps) => {
                     {content.introEyebrow}
                   </p>
                 )}
+                <p className="text-sm text-cyan-200">Drag to rotate, pinch or scroll to zoom, then tap the country. Three misses reveal the answer. You can also skip and practise it later.</p>
                 <h1 className="text-5xl md:text-7xl font-bold tracking-tight text-transparent bg-clip-text bg-gradient-to-br from-cyan-300 via-blue-400 to-emerald-400 pb-2">
                   {content.heading}
                 </h1>
@@ -132,14 +134,14 @@ const LandingPageShell = ({ content }: LandingPageShellProps) => {
                   {content.intro}
                 </p>
                 <div className="flex flex-col sm:flex-row justify-center gap-4 pt-4">
-                  <Link
+                  <Link prefetch={false}
                     href={content.primaryCta.href}
                     className="inline-block px-8 py-4 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white rounded-full font-bold text-lg shadow-lg shadow-amber-500/25 transition-transform hover:scale-105 active:scale-95"
                   >
                     {content.primaryCta.label}
                   </Link>
                   {content.secondaryCta && (
-                    <Link
+                    <Link prefetch={false}
                       href={content.secondaryCta.href}
                       className="inline-block px-8 py-4 bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-slate-100 rounded-full font-bold text-lg shadow-lg shadow-slate-950/30 transition-transform hover:scale-105 active:scale-95"
                     >
@@ -183,7 +185,7 @@ const LandingPageShell = ({ content }: LandingPageShellProps) => {
                 {section.tiles && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                     {section.tiles.map((tile) => (
-                      <Link
+                      <Link prefetch={false}
                         key={tile.href}
                         href={tile.href}
                         className="p-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors"
@@ -229,7 +231,7 @@ const LandingPageShell = ({ content }: LandingPageShellProps) => {
             </footer>
           </div>
         </main>
-      </div>
+      </Modal>
     </div>
   );
 };

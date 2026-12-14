@@ -26,19 +26,6 @@ function createRunId(): string {
   return `run_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function shuffleArray(arr: string[], rng?: SeededRandom): string[] {
-  if (rng) return rng.shuffle(arr);
-
-  const copy = [...arr];
-
-  for (let i = copy.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-
-  return copy;
-}
-
 export interface RunConfig {
   difficulty: Difficulty;
   continent: ContinentFilter;
@@ -47,13 +34,15 @@ export interface RunConfig {
   challengeType?: ChallengeType;
   seed?: string;
   isDailyChallenge?: boolean;
+  practiceRegions?: string[];
 }
 
 export function buildInitialState(config: RunConfig): GameState {
-  let regions = getFilteredRegions(config.difficulty, config.continent);
-  const rng = config.seed ? new SeededRandom(config.seed) : undefined;
-
-  regions = shuffleArray(regions, rng);
+  // A seed is assigned before the first prompt so sharing can reproduce the run.
+  const seed = config.seed ?? 'v2-' + createRunId();
+  const legacy = config.challengeType === ChallengeType.FRIEND && !seed.startsWith('v2-');
+  const pool = config.practiceRegions ?? getFilteredRegions(config.difficulty, config.continent, legacy);
+  let regions = new SeededRandom(seed).shuffle(pool);
 
   if (config.gameMode === GameMode.QUICK && regions.length > QUICK_PLAY_COUNT) {
     regions = regions.slice(0, QUICK_PLAY_COUNT);
@@ -73,7 +62,9 @@ export function buildInitialState(config: RunConfig): GameState {
     gameMode: config.gameMode,
     challengeId: config.challengeId,
     challengeType: config.challengeType,
-    seed: config.seed,
+    seed,
+    skippedRegions: [],
+    practiceRegions: config.practiceRegions,
     isDailyChallenge: config.isDailyChallenge,
     score: 0,
     baseScore: 0,
@@ -269,6 +260,7 @@ function skipCurrentRegion(state: GameState): GameState {
     errors: activeState.errors + 1,
     currentGuessErrors: 0,
     skippedCount: activeState.skippedCount + 1,
+    skippedRegions: [...activeState.skippedRegions, skippedRegion],
     streak: 0,
     feedback: createFeedback({
       outcome: 'skip',
@@ -374,6 +366,15 @@ export function gameStateReducer(state: GameState, action: GameAction): GameStat
         gameMode: action.gameMode,
       });
 
+    case ActionType.PRACTISE_MISSED:
+      if (!state.gameOver || !state.skippedRegions.length) return state;
+      return buildInitialState({
+        difficulty: state.difficulty,
+        continent: state.continent,
+        gameMode: state.gameMode,
+        practiceRegions: state.skippedRegions,
+      });
+
     case ActionType.RESET_GAME:
       return buildInitialState({
         difficulty: state.difficulty,
@@ -381,7 +382,8 @@ export function gameStateReducer(state: GameState, action: GameAction): GameStat
         gameMode: state.gameMode,
         challengeId: state.challengeId,
         challengeType: state.challengeType,
-        seed: state.seed,
+        seed: state.challengeId ? state.seed : undefined,
+        practiceRegions: state.practiceRegions,
         isDailyChallenge: state.isDailyChallenge,
       });
 
@@ -459,6 +461,10 @@ export function useGameState(
     dispatch({ type: ActionType.RESET_GAME });
   }, []);
 
+  const practiseMissed = useCallback(() => {
+    dispatch({ type: ActionType.PRACTISE_MISSED });
+  }, []);
+
   const clearFeedback = useCallback(() => {
     dispatch({ type: ActionType.CLEAR_FEEDBACK });
   }, []);
@@ -490,6 +496,7 @@ export function useGameState(
     changeGameMode,
     changeRuleset,
     resetGame,
+    practiseMissed,
     clearFeedback,
     progress,
     totalRegions,

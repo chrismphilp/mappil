@@ -9,6 +9,7 @@ import { getStreakState } from '../../lib/scoring';
 import { getRegionFlagEmoji } from '../../lib/regionFlags';
 
 interface HUDProps {
+  practice?: boolean;
   regionToFind: string | undefined;
   score: number;
   errors: number;
@@ -45,11 +46,7 @@ interface FinderTargetProps {
   textClassName?: string;
 }
 
-const FinderTarget: FC<FinderTargetProps> = ({
-  regionToFind,
-  className,
-  textClassName = '',
-}) => {
+const FinderTarget: FC<FinderTargetProps> = ({ regionToFind, className, textClassName = '' }) => {
   const regionFlag = getRegionFlagEmoji(regionToFind);
 
   return (
@@ -65,6 +62,7 @@ const FinderTarget: FC<FinderTargetProps> = ({
 };
 
 const HUD: FC<HUDProps> = ({
+  practice,
   regionToFind,
   score,
   errors,
@@ -97,6 +95,14 @@ const HUD: FC<HUDProps> = ({
       <div
         className={`bg-slate-900/75 backdrop-blur-xl border-b sm:border sm:rounded-2xl pointer-events-auto overflow-hidden ${STREAK_SHELL[streakState.key]}`}
       >
+        <span className="sr-only" aria-live="polite">
+          {regionToFind ? 'Find ' + regionToFind : 'Game complete'}
+        </span>
+        {practice && (
+          <div className="bg-cyan-400/15 py-1 text-center text-xs text-cyan-300">
+            Practice · Unranked
+          </div>
+        )}
         {(isDailyChallenge || challengeType === ChallengeType.DAILY) && (
           <div className="w-full bg-amber-500/20 text-amber-400 text-[10px] font-bold uppercase tracking-widest py-1 text-center border-b border-white/5">
             Daily Challenge
@@ -117,6 +123,7 @@ const HUD: FC<HUDProps> = ({
         )}
 
         <button
+          aria-expanded={!collapsed}
           onClick={() => {
             setHasInteracted(true);
             setCollapsed((value) => !value);
@@ -140,7 +147,7 @@ const HUD: FC<HUDProps> = ({
                   <FinderTarget
                     regionToFind={regionToFind}
                     className="flex items-center gap-2 min-w-0"
-                    textClassName="min-w-0 truncate"
+                    textClassName="min-w-0 break-words text-left"
                   />
                 </motion.span>
               </AnimatePresence>
@@ -176,6 +183,23 @@ const HUD: FC<HUDProps> = ({
           </AnimatePresence>
         </div>
 
+        {isMobile && !gameOver && (
+          <div className="flex items-center justify-between gap-2 px-4 pb-2 text-xs text-slate-200">
+            <span>
+              {regionsFound} / {totalRegions} cleared
+            </span>
+            <span>
+              {3 - currentGuessErrors} {currentGuessErrors === 2 ? 'try' : 'tries'} left
+            </span>
+            <button
+              onClick={onSkip}
+              className="min-h-11 rounded-xl border border-white/15 bg-slate-800 px-5 text-sm font-semibold"
+            >
+              Skip
+            </button>
+          </div>
+        )}
+
         <AnimatePresence initial={false}>
           {!collapsed && (
             <motion.div
@@ -192,30 +216,35 @@ const HUD: FC<HUDProps> = ({
                   <StreakIndicator streak={streak} />
                 </div>
 
-                <div className="flex justify-center gap-1.5 mb-2">
-                  {[0, 1, 2].map((index) => (
-                    <div
-                      key={index}
-                      className={`w-2 h-2 rounded-full transition-colors duration-200 ${
-                        index < currentGuessErrors ? 'bg-red-400' : 'bg-slate-600'
-                      }`}
-                    />
-                  ))}
-                </div>
+                {!isMobile && (
+                  <>
+                    <div className="flex justify-center gap-1.5 mb-2">
+                      {[0, 1, 2].map((index) => (
+                        <div
+                          key={index}
+                          className={`w-2 h-2 rounded-full transition-colors duration-200 ${
+                            index < currentGuessErrors ? 'bg-red-400' : 'bg-slate-600'
+                          }`}
+                        />
+                      ))}
+                    </div>
 
-                <div className="flex justify-center mb-3">
-                  <button
-                    onClick={onSkip}
-                    disabled={gameOver}
-                    className="text-xs text-slate-400 hover:text-slate-200 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                  >
-                    Skip
-                  </button>
-                </div>
-
+                    <div className="flex justify-center mb-3">
+                      <button
+                        onClick={onSkip}
+                        disabled={gameOver}
+                        className="text-xs text-slate-400 hover:text-slate-200 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                      >
+                        Skip
+                      </button>
+                    </div>
+                  </>
+                )}
                 <ProgressBar progress={progress} />
                 <div className="flex items-center justify-between mt-1.5 text-[10px] sm:text-xs text-slate-500">
-                  <span>{regionsFound} / {totalRegions}</span>
+                  <span>
+                    {regionsFound} / {totalRegions}
+                  </span>
                   <span>{Math.round(progress * 100)}% cleared</span>
                 </div>
               </div>

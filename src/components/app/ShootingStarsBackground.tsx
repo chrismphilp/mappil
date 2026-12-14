@@ -31,6 +31,7 @@ const ShootingStarsBackground: React.FC<ShootingStarsBackgroundProps> = ({ enabl
     if (!ctx) return;
 
     let animationFrameId: number;
+    let wakeTimer: number;
     let lastTime = performance.now();
     let nextSpawnTime = 0;
 
@@ -59,6 +60,7 @@ const ShootingStarsBackground: React.FC<ShootingStarsBackgroundProps> = ({ enabl
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
+        clearTimeout(wakeTimer);
         cancelAnimationFrame(animationFrameId);
       } else {
         lastTime = performance.now();
@@ -140,12 +142,20 @@ const ShootingStarsBackground: React.FC<ShootingStarsBackgroundProps> = ({ enabl
         ctx.stroke();
       }
 
-      animationFrameId = requestAnimationFrame(render);
+      if (activeStars.length) {
+        animationFrameId = requestAnimationFrame(render);
+      } else {
+        wakeTimer = window.setTimeout(() => {
+          lastTime = performance.now();
+          animationFrameId = requestAnimationFrame(render);
+        }, Math.max(0, nextSpawnTime - time));
+      }
     };
 
     animationFrameId = requestAnimationFrame(render);
 
     return () => {
+      clearTimeout(wakeTimer);
       window.removeEventListener('resize', handleResize);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       cancelAnimationFrame(animationFrameId);

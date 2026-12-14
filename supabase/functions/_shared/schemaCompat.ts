@@ -40,10 +40,10 @@ export function isMissingSupabaseColumnError(
   );
 }
 
-export async function insertWithOptionalColumns<Row extends Record<string, unknown>>(
+export async function insertWithOptionalColumns<Row extends Record<string, unknown>, FullRow extends Row>(
   supabase: SupabaseClient,
   table: string,
-  payload: Row,
+  payload: FullRow,
   fallbackPayload: Row,
   optionalColumns: readonly string[],
 ) {

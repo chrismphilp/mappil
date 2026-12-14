@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { ActionType, ContinentFilter, Difficulty, GameMode, type GameState } from '../../types/game.types';
+import {
+  ActionType,
+  ChallengeType,
+  ContinentFilter,
+  Difficulty,
+  GameMode,
+  type GameState,
+} from '../../types/game.types';
 import { loadGeoJson } from '../../data/maps';
 import { buildInitialState, gameStateReducer } from './useGameState';
 
@@ -9,21 +16,27 @@ const ORIGINAL_FETCH = globalThis.fetch;
 const TEST_GEOJSON = {
   features: [
     {
+      geometry: { type: 'Polygon', coordinates: [[]] },
       properties: {
+        focus: { lat: 0, lng: 0, width: 1, height: 1 },
         continent: ContinentFilter.EUROPE,
         name_long: 'France',
         pop_est: 68_000_000,
       },
     },
     {
+      geometry: { type: 'Polygon', coordinates: [[]] },
       properties: {
+        focus: { lat: 0, lng: 0, width: 1, height: 1 },
         continent: ContinentFilter.EUROPE,
         name_long: 'Spain',
         pop_est: 48_000_000,
       },
     },
     {
+      geometry: { type: 'Polygon', coordinates: [[]] },
       properties: {
+        focus: { lat: 0, lng: 0, width: 1, height: 1 },
         continent: ContinentFilter.EUROPE,
         name_long: 'Germany',
         pop_est: 84_000_000,
@@ -50,6 +63,7 @@ beforeEach(async () => {
   Date.now = () => 5_000;
   globalThis.fetch = async () =>
     ({
+      ok: true,
       headers: {
         get: () => null,
       },
@@ -140,5 +154,54 @@ describe('gameStateReducer completion sequencing', () => {
     assert.equal(resetState.completionPhase, 'active');
     assert.equal(resetState.feedback, null);
     assert.equal(resetState.endTime, null);
+  });
+});
+
+describe('replays and practice', () => {
+  it('reproduces the original prompt order when a completed run is shared', () => {
+    const rules = {
+      difficulty: Difficulty.MEDIUM,
+      continent: ContinentFilter.WORLD,
+      gameMode: GameMode.QUICK,
+    };
+    const original = buildInitialState(rules);
+    const friend = buildInitialState({
+      ...rules,
+      seed: original.seed,
+      challengeId: 'friend:ABCDEF',
+      challengeType: ChallengeType.FRIEND,
+    });
+    const prompts = (run: GameState) => [run.regionToFind, ...run.regionsToFind];
+    assert.match(original.seed!, /^v2-/);
+    assert.deepEqual(prompts(friend), prompts(original));
+    assert.deepEqual(
+      prompts(gameStateReducer(friend, { type: ActionType.RESET_GAME })),
+      prompts(original),
+    );
+    assert.notEqual(gameStateReducer(original, { type: ActionType.RESET_GAME }).seed, original.seed);
+  });
+
+  it('practises manual skips and exhausted attempts without carrying over the daily run', () => {
+    let state = createState({
+      challengeId: 'daily:today',
+      challengeType: ChallengeType.DAILY,
+      isDailyChallenge: true,
+      regionsToFind: ['Spain', 'Germany'],
+    });
+    state = gameStateReducer(state, { type: ActionType.SKIP_REGION });
+    for (let i = 0; i < 3; i++)
+      state = gameStateReducer(state, { type: ActionType.SELECT_REGION, region: 'Germany' });
+    state = gameStateReducer(state, { type: ActionType.SELECT_REGION, region: 'Germany' });
+    assert.equal(state.gameOver, true);
+    assert.equal(state.correctAnswers, 1);
+    assert.deepEqual([...state.skippedRegions].sort(), ['France', 'Spain']);
+    const practice = gameStateReducer(state, { type: ActionType.PRACTISE_MISSED });
+    assert.deepEqual([practice.regionToFind, ...practice.regionsToFind].sort(), ['France', 'Spain']);
+    assert.deepEqual(practice.skippedRegions, []);
+    assert.deepEqual(practice.practiceRegions, state.skippedRegions);
+    assert.equal(practice.challengeId, undefined);
+    assert.equal(practice.challengeType, undefined);
+    assert.ok(!practice.isDailyChallenge);
+    assert.equal(practice.score, 0);
   });
 });

@@ -9,6 +9,7 @@ import {
   describeRuleset,
 } from '../../lib/ruleset';
 import { getRunGrade, getScoreBreakdownLines } from '../../lib/scoring';
+import ShareLink from './ShareLink';
 import { shareChallengeLink } from '../../lib/share';
 import {
   getUsernameValidationMessage,
@@ -29,7 +30,8 @@ import type { PersonalBestFlag, RecordRunResult, RulesetBest } from '../../types
 
 interface GameCompleteModalProps {
   open: boolean;
-  runId: string;
+  runResult: RecordRunResult | null;
+  onPractiseMissed: () => void;
   score: number;
   baseScore: number;
   bonusScore: number;
@@ -414,9 +416,10 @@ function getChallengeShareLabel(args: {
   }
 
   if (args.shareState === ShareState.SHARED) {
-    return 'Link Copied!';
+    return 'Link shared';
   }
 
+  if (args.shareState === ShareState.COPIED) return 'Link copied';
   return args.challengeType === ChallengeType.FRIEND
     ? 'Share Rematch Link'
     : 'Challenge A Friend';
@@ -424,7 +427,8 @@ function getChallengeShareLabel(args: {
 
 const GameCompleteModal: FC<GameCompleteModalProps> = ({
   open,
-  runId,
+  runResult,
+  onPractiseMissed,
   score,
   baseScore,
   bonusScore,
@@ -451,14 +455,14 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
   onViewLeaderboard,
   onStartFreePlay,
 }) => {
-  const { profile, recordRun, updateUsername } = usePlayerProfile();
+  const { profile, updateUsername } = usePlayerProfile();
   const [username, setUsername] = useState(profile.username);
   const [submitState, setSubmitState] = useState<SubmitState>(SubmitState.IDLE);
   const [resultShareState, setResultShareState] = useState<ShareState>(ShareState.IDLE);
   const [challengeShareState, setChallengeShareState] = useState<ShareState>(ShareState.IDLE);
+  const celebration = useRef<HTMLCanvasElement>(null);
+  const [rematch, setRematch] = useState(challengeId);
   const [errorMsg, setErrorMsg] = useState('');
-  const [runResult, setRunResult] = useState<RecordRunResult | null>(null);
-  const recordedRunIdRef = useRef<string | null>(null);
   const { isCoarsePointer } = useIsMobileViewport();
 
   const ruleset = useMemo(
@@ -510,74 +514,25 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
   useEffect(() => {
     if (!open) return;
 
-    setSubmitState(SubmitState.IDLE);
-    setResultShareState(ShareState.IDLE);
-    setChallengeShareState(ShareState.IDLE);
-    setErrorMsg('');
-    setUsername(profile.username);
-
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let cancelled = false;
+    let reset: (() => void) | undefined;
     import('canvas-confetti').then(({ default: confetti }) => {
-      confetti({
+      if (cancelled || !celebration.current) return;
+      const burst = confetti.create(celebration.current, { resize: true });
+      reset = () => burst.reset();
+      burst({
         particleCount: isCoarsePointer ? 70 : 145,
         spread: grade.letter === 'S' ? 115 : 90,
         origin: { y: 0.48 },
         colors: ['#34d399', '#38bdf8', '#fbbf24', '#f472b6', '#a78bfa'],
       });
     });
-  }, [open, profile.username, isCoarsePointer, grade.letter]);
-
-  useEffect(() => {
-    if (!open || recordedRunIdRef.current === runId) return;
-
-    recordedRunIdRef.current = runId;
-    const result = recordRun({
-      runId,
-      difficulty,
-      continent,
-      gameMode,
-      challengeId,
-      challengeType,
-      isDailyChallenge,
-      score,
-      baseScore,
-      bonusScore,
-      maxPossibleScore,
-      errors,
-      bestStreak,
-      durationSecs,
-      totalRegions,
-      correctAnswers,
-      skippedCount,
-      firstTryCount,
-      secondTryCount,
-      thirdTrySaveCount,
-    });
-
-    setRunResult(result);
-  }, [
-    open,
-    runId,
-    recordRun,
-    difficulty,
-    continent,
-    gameMode,
-    challengeId,
-    challengeType,
-    isDailyChallenge,
-    score,
-    baseScore,
-    bonusScore,
-    maxPossibleScore,
-    errors,
-    bestStreak,
-    durationSecs,
-    totalRegions,
-    correctAnswers,
-    skippedCount,
-    firstTryCount,
-    secondTryCount,
-    thirdTrySaveCount,
-  ]);
+    return () => {
+      cancelled = true;
+      reset?.();
+    };
+  }, [open, isCoarsePointer, grade.letter]);
 
   const primaryAction = useMemo(
     () =>
@@ -757,15 +712,17 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
     setErrorMsg('');
 
     try {
-      let shareId = challengeId;
+      let shareId = rematch;
 
-      if (challengeType !== ChallengeType.FRIEND) {
+      if (!shareId) {
         shareId = await createFriendChallenge(
           publicUsernameValidation.normalized,
           difficulty,
           continent,
           gameMode,
+          seed,
         );
+        setRematch(shareId);
       }
 
       if (!shareId) throw new Error('Failed to create a challenge link.');
@@ -777,8 +734,7 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
           ? `I just improved my Mappil friend challenge run to ${score} points with ${errors} errors and a ${bestStreak} streak. Same seed, same rules. Can you beat it?`
           : `I just scored ${score} points on ${rulesetLabel} in Mappil with ${errors} errors and a ${bestStreak} streak. I turned it into a same-seed challenge. Can you beat it?`;
 
-      const success = await shareChallengeLink(title, text, url);
-      setChallengeShareState(success ? ShareState.SHARED : ShareState.IDLE);
+      setChallengeShareState(await shareChallengeLink(title, text, url));
     } catch (error: any) {
       setChallengeShareState(ShareState.ERROR);
       setErrorMsg(error.message ?? 'Failed to create challenge link.');
@@ -790,13 +746,13 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
     setErrorMsg('');
 
     try {
-      const success = await shareChallengeLink(
+      const outcome = await shareChallengeLink(
         resultShareConfig.title,
         resultShareConfig.text,
         resultShareConfig.url,
       );
 
-      setResultShareState(success ? ShareState.SHARED : ShareState.IDLE);
+      setResultShareState(outcome);
     } catch (error: any) {
       setResultShareState(ShareState.ERROR);
       setErrorMsg(error.message ?? 'Failed to share this result.');
@@ -812,6 +768,7 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
           exit={{ opacity: 0 }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
         >
+          <canvas ref={celebration} aria-hidden className="pointer-events-none absolute inset-0 z-10 h-full w-full" />
           <motion.div
             initial={{ scale: 0.75, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
@@ -1065,6 +1022,13 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
                 'w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-white font-bold text-lg shadow-lg shadow-emerald-500/25 hover:shadow-emerald-500/40 transition-shadow text-center sm:col-span-2',
               )}
 
+              {skippedCount > 0 && (
+                <button type="button" onClick={onPractiseMissed}
+                  className="w-full rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 font-semibold text-amber-200">
+                  Practise missed countries ({skippedCount})
+                </button>
+              )}
+
               {nextSuggestion &&
                 renderActionButton(
                   nextSuggestion,
@@ -1102,8 +1066,8 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
                 {resultShareState === ShareState.SHARING
                   ? 'Sharing...'
                   : resultShareState === ShareState.SHARED
-                    ? 'Share Copy Ready'
-                    : resultShareConfig.ctaLabel}
+                    ? 'Result shared'
+                    : resultShareState === ShareState.COPIED ? 'Result copied' : resultShareConfig.ctaLabel}
               </button>
 
               {!isDailyChallenge && (
@@ -1123,6 +1087,9 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
                   })}
                 </button>
               )}
+
+              <ShareLink url={resultShareConfig.url} state={resultShareState} />
+              {rematch && <ShareLink url={window.location.origin + '/play?challenge=' + encodeURIComponent(rematch)} state={challengeShareState} />}
 
               {(isDailyChallenge || challengeType === ChallengeType.FRIEND) && (
                 <a

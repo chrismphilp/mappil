@@ -169,15 +169,7 @@ function RecentRunCard({ run }: { run: RunRecord }) {
 
 const ProfilePanel: FC<ProfilePanelProps> = ({ open, onClose }) => {
   const { isMobile } = useIsMobileViewport();
-  const { profile, refreshProfile, clearProfile } = usePlayerProfile();
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    refreshProfile();
-  }, [open, refreshProfile]);
+  const { profile, clearProfile } = usePlayerProfile();
 
   useEffect(() => {
     if (!open || typeof document === 'undefined') {

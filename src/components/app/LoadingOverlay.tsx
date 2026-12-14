@@ -24,7 +24,7 @@ const LoadingOverlay: FC<LoadingOverlayProps> = ({ label, progress }) => {
       : 0;
 
   return (
-    <div className="fixed inset-0 bg-slate-950 flex flex-col items-center justify-center z-50">
+    <div role="status" className="fixed inset-0 bg-slate-950 flex flex-col items-center justify-center z-50">
       <svg
         width={SPINNER_SIZE}
         height={SPINNER_SIZE}

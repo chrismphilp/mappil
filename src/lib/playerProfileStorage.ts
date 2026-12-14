@@ -84,6 +84,12 @@ function createDefaultProfile(playerId: string, username = ''): PlayerProfile {
   };
 }
 
+let sessionProfile: PlayerProfile | undefined;
+
+export function isSessionOnly() {
+  return sessionProfile !== undefined;
+}
+
 function persistProfile(profile: PlayerProfile): PlayerProfile {
   const safeUsername = sanitizeStoredUsername(profile.username);
   const nextProfile =
@@ -94,9 +100,18 @@ function persistProfile(profile: PlayerProfile): PlayerProfile {
           username: safeUsername,
         };
 
-  localStorage.setItem(PLAYER_ID_STORAGE_KEY, nextProfile.playerId);
-  localStorage.setItem(USERNAME_STORAGE_KEY, nextProfile.username);
-  localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(nextProfile));
+  if (sessionProfile) {
+    sessionProfile = nextProfile;
+    return nextProfile;
+  }
+  try {
+    // Commit the complete record first. A quota failure leaves the previous save intact.
+    localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(nextProfile));
+    localStorage.setItem(PLAYER_ID_STORAGE_KEY, nextProfile.playerId);
+    localStorage.setItem(USERNAME_STORAGE_KEY, nextProfile.username);
+  } catch {
+    sessionProfile = nextProfile;
+  }
   return nextProfile;
 }
 
@@ -360,29 +375,31 @@ function sanitizeProfile(
   };
 }
 
-export function getOrCreatePlayerId(): string {
-  const stored = localStorage.getItem(PLAYER_ID_STORAGE_KEY);
-  if (stored) return stored;
-
-  const playerId = generateLocalId();
-  localStorage.setItem(PLAYER_ID_STORAGE_KEY, playerId);
-  return playerId;
-}
-
 export function loadPlayerProfile(): PlayerProfile {
-  const playerId = getOrCreatePlayerId();
-  const username = sanitizeStoredUsername(localStorage.getItem(USERNAME_STORAGE_KEY) ?? '');
-  const storedProfile = localStorage.getItem(PROFILE_STORAGE_KEY);
-
-  if (!storedProfile) {
-    return persistProfile(createDefaultProfile(playerId, username));
-  }
-
+  if (sessionProfile) return sessionProfile;
+  let storedId, storedName, saved;
   try {
-    return persistProfile(sanitizeProfile(JSON.parse(storedProfile), playerId, username));
+    storedId = localStorage.getItem(PLAYER_ID_STORAGE_KEY);
+    storedName = localStorage.getItem(USERNAME_STORAGE_KEY);
+    saved = localStorage.getItem(PROFILE_STORAGE_KEY);
   } catch {
-    return persistProfile(createDefaultProfile(playerId, username));
+    sessionProfile = createDefaultProfile(generateLocalId());
+    return sessionProfile;
   }
+  const playerId = storedId || generateLocalId();
+  const username = sanitizeStoredUsername(storedName ?? '');
+  if (!saved) return persistProfile(createDefaultProfile(playerId, username));
+
+  let profile: PlayerProfile;
+  try {
+    profile = sanitizeProfile(JSON.parse(saved), playerId, username);
+  } catch {
+    profile = createDefaultProfile(playerId, username);
+  }
+  if (JSON.stringify(profile) !== saved || storedName !== profile.username || storedId !== profile.playerId) {
+    return persistProfile(profile);
+  }
+  return profile;
 }
 
 export function updatePlayerUsername(username: string): PlayerProfile {
@@ -393,6 +410,7 @@ export function updatePlayerUsername(username: string): PlayerProfile {
   }
 
   const profile = loadPlayerProfile();
+  if (profile.username === validation.normalized) return profile;
   const nextProfile: PlayerProfile = {
     ...profile,
     username: validation.normalized,
@@ -403,7 +421,7 @@ export function updatePlayerUsername(username: string): PlayerProfile {
 }
 
 export function clearLocalProgress(): PlayerProfile {
-  const playerId = getOrCreatePlayerId();
+  const { playerId } = loadPlayerProfile();
   const resetProfile = createDefaultProfile(playerId, '');
   return persistProfile(resetProfile);
 }

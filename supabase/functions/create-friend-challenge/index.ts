@@ -60,7 +60,11 @@ Deno.serve(async (request) => {
     }
 
     const challengeId = `friend:${generateShortId()}`;
-    const seed = generateShortId();
+    if (body.seed !== undefined &&
+        (typeof body.seed !== 'string' || !/^v2-[a-zA-Z0-9_-]{1,64}$/.test(body.seed))) {
+      throw new HttpError(400, 'invalid_request', 'Invalid run seed.');
+    }
+    const seed = body.seed ?? 'v2-' + generateShortId();
     const basePayload = {
       id: challengeId,
       created_by_username: usernameValidation.normalized,
@@ -86,7 +90,7 @@ Deno.serve(async (request) => {
       throw new HttpError(500, 'insert_failed', 'Failed to create challenge link.');
     }
 
-    return jsonResponse({ id: challengeId }, 201);
+    return jsonResponse({ id: challengeId, seed }, 201);
   } catch (error) {
     if (error instanceof HttpError) {
       return jsonError(error);
