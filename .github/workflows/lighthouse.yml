@@ -22,7 +22,14 @@ jobs:
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
-      - run: npx playwright-core install --with-deps chromium
+      - name: Locate Chrome or install Chromium
+        run: |
+          if browser=$(command -v google-chrome); then
+            "$browser" --version
+            echo "CHROME_PATH=$browser" >> "$GITHUB_ENV"
+          else
+            npx playwright-core install --with-deps --no-shell chromium
+          fi
       # A fast error screen must never pass as a playable game.
       - run: npm run test:displays
       - run: npm run test:lighthouse

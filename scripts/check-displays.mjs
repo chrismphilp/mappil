@@ -144,7 +144,13 @@ async function checkDisplays(browser, url, touch) {
 }
 
 const useWebKit = process.argv.includes('--webkit');
-const browser = useWebKit ? await webkit.launch() : await chromium.launch({ channel: 'chromium' });
+const browser = useWebKit
+  ? await webkit.launch()
+  : await chromium.launch({
+      channel: 'chromium',
+      executablePath: process.env.CHROME_PATH,
+      args: process.env.CI ? ['--enable-unsafe-swiftshader'] : [],
+    });
 const server = await serveExport('out');
 try {
   console.log(browser.browserType().name(), browser.version());

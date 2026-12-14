@@ -31,7 +31,12 @@ try {
             '--only-categories=performance,accessibility,best-practices,seo',
             ...(profile === 'desktop' ? ['--preset=desktop'] : []),
           ],
-          { env: { ...process.env, CHROME_PATH: chromium.executablePath() } },
+          {
+            env: {
+              ...process.env,
+              CHROME_PATH: process.env.CHROME_PATH || chromium.executablePath(),
+            },
+          },
         );
         const report = JSON.parse(await readFile(file, 'utf8'));
         if (report.runtimeError) throw new Error(report.runtimeError.message);
