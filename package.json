@@ -13,6 +13,7 @@
     "test": "node scripts/test.mjs",
     "typecheck": "tsc --noEmit --incremental false",
     "optimize:geojson": "node scripts/simplify-world-geojson.js",
+    "test:displays": "node scripts/check-displays.mjs",
     "bench:globe": "node scripts/benchmark-globe.mjs out"
   },
   "dependencies": {

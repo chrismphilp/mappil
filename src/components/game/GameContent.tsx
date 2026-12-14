@@ -77,7 +77,7 @@ const GameContent: FC<GameContentProps> = ({
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [backgroundVisible, setBackgroundVisible] = useState(false);
-  const { isMobile } = useIsMobileViewport();
+  const { isMobile, isCoarsePointer } = useIsMobileViewport();
   const complete = state.completionPhase === 'complete';
   const blocked = paused || settingsOpen || leaderboardOpen || profileOpen || complete;
   const [contextLost, setContextLost] = useState(false);
@@ -161,8 +161,6 @@ const GameContent: FC<GameContentProps> = ({
               challengeType={state.challengeType}
             />
 
-            <FeedbackOverlay feedback={state.feedback} currentGuessErrors={state.currentGuessErrors} />
-
             {!state.gameOver && !state.practiceRegions && (
               <div
                 className={`fixed z-30 flex items-center ${
@@ -185,28 +183,31 @@ const GameContent: FC<GameContentProps> = ({
               </div>
             )}
 
-            {player.sessionOnly && (
-              <p
-                role="status"
-                className="pointer-events-none fixed inset-x-4 bottom-24 z-20 mx-auto w-fit rounded-xl bg-slate-950/90 px-4 py-2 text-center text-xs text-amber-200"
-              >
-                Storage unavailable. Progress won’t be saved.
-              </p>
-            )}
-            {showHint && !state.practiceRegions && (
-              <button
-                onClick={dismissHint}
-                className={`fixed ${player.sessionOnly ? 'bottom-40' : 'bottom-24'} left-1/2 z-20 flex w-max max-w-[90vw] -translate-x-1/2 items-center gap-4 rounded-2xl border border-slate-600 bg-slate-950/90 px-4 py-3 text-left text-sm text-slate-200`}
-              >
-                {isMobile
-                  ? 'Drag to rotate, pinch to zoom, then tap the country.'
-                  : 'Drag to rotate, scroll to zoom, then click the country.'}
-                <span className="shrink-0 font-semibold text-cyan-300">Got it</span>
-              </button>
-            )}
+            <div className="game-notices pointer-events-none fixed z-30 flex flex-col items-center gap-2">
+              <FeedbackOverlay feedback={state.feedback} currentGuessErrors={state.currentGuessErrors} />
+              {showHint && !state.practiceRegions && !state.feedback && (
+                <button
+                  onClick={dismissHint}
+                  className="game-hint pointer-events-auto flex min-h-11 items-center gap-4 rounded-2xl border border-slate-600 bg-slate-950/90 px-4 py-2 text-left text-sm text-slate-200"
+                >
+                  {isCoarsePointer
+                    ? 'Drag to rotate, pinch to zoom, then tap the country.'
+                    : 'Drag to rotate, scroll to zoom, then click the country.'}
+                  <span className="shrink-0 font-semibold text-cyan-300">Got it</span>
+                </button>
+              )}
+              {player.sessionOnly && (
+                <p
+                  role="status"
+                  className="rounded-xl bg-slate-950/90 px-3 py-2 text-center text-xs text-amber-200"
+                >
+                  Storage unavailable. Progress won’t be saved.
+                </p>
+              )}
+            </div>
             {state.practiceRegions && !state.gameOver && (
               <button
-                className="fixed bottom-6 left-6 z-30 rounded-full bg-slate-800 px-4 py-3"
+                className="fixed bottom-[max(var(--sab),1rem)] left-[max(var(--sal),1rem)] z-30 rounded-full bg-slate-800 px-4 py-3"
                 onClick={() => startFreePlay(state.difficulty, state.continent, state.gameMode)}
               >
                 Exit practice
@@ -232,8 +233,8 @@ const GameContent: FC<GameContentProps> = ({
         {complete && (
           <Modal label={state.practiceRegions ? 'Practice complete' : 'Game complete'}>
             {state.practiceRegions ? (
-              <div className="fixed inset-0 grid place-items-center bg-black/60 p-5">
-                <div className="space-y-5 rounded-3xl border border-white/10 bg-slate-900 p-8 text-center">
+              <div className="fixed inset-0 grid place-items-center overflow-y-auto bg-black/60 p-4">
+                <div className="space-y-4 rounded-3xl border border-white/10 bg-slate-900 p-5 text-center sm:p-8">
                   <h2 className="text-2xl font-bold">Practice complete</h2>
                   <p>
                     {state.correctAnswers} of {totalRegions} correct · Unranked

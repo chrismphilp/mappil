@@ -1,44 +1,23 @@
 // Run against a production export with Playwright Chromium. Use the same browser and
 // viewport on both revisions. Frame intervals reflect submission, not display.
 import { chromium } from 'playwright-core';
-import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { extname, resolve, sep } from 'node:path';
-import { once } from 'node:events';
 import assert from 'node:assert/strict';
+import { serveExport } from './serve-export.mjs';
 
-const root = resolve(process.argv[2] ?? 'out');
-const server = createServer(async (request, response) => {
-  const path = new URL(request.url, 'http://localhost').pathname;
-  const file = resolve(root, '.' + (path.endsWith('/') ? path + 'index.html' : path));
-  const mime = {
-    '.html': 'text/html',
-    '.css': 'text/css',
-    '.js': 'text/javascript',
-    '.json': 'application/json',
-  };
-  try {
-    if (!file.startsWith(root + sep)) throw new Error();
-    const body = await readFile(file);
-    response.writeHead(200, { 'Content-Type': mime[extname(file)] ?? 'application/octet-stream' });
-    response.end(body);
-  } catch {
-    response.writeHead(404).end();
-  }
-});
-
-server.listen(0, '127.0.0.1');
-await once(server, 'listening');
-const mobile = process.argv.includes('--mobile');
-const viewport = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 };
+const tablet = process.argv.includes('--tablet');
+const touchScreen = tablet || process.argv.includes('--mobile');
+const landscape = process.argv.includes('--landscape');
+const [width, height] = tablet ? [768, 1024] : touchScreen ? [390, 844] : [1280, 800];
+const viewport = touchScreen && landscape ? { width: height, height: width } : { width, height };
+const server = await serveExport(process.argv[2] ?? 'out');
 let browser;
 try {
   browser = await chromium.launch(process.env.SOFTWARE ? {} : { channel: 'chromium' });
   const page = await browser.newPage({
     viewport,
-    hasTouch: mobile,
-    isMobile: mobile,
-    deviceScaleFactor: mobile ? 2 : 1,
+    hasTouch: touchScreen,
+    isMobile: touchScreen,
+    deviceScaleFactor: touchScreen ? 2 : 1,
   });
   page.setDefaultTimeout(12000);
   page.on('pageerror', (error) => {
@@ -78,7 +57,7 @@ try {
     requestAnimationFrame(sample);
   });
 
-  await page.goto('http://127.0.0.1:' + server.address().port + '/?daily=true');
+  await page.goto(server.url + '/?daily=true');
   await page.waitForSelector('.starfield-background__nebula', { state: 'attached' });
   await page.waitForTimeout(650);
   console.log(
@@ -129,24 +108,26 @@ try {
         assert.ok(moving >= frames.length * 0.95, 'repeated camera poses during rotation');
         assert.ok(maxStep < 0.01, 'rotation jumped');
       }
-      if (process.env.MAX_FRAME_MS) {
-        assert.ok(p(1) <= Number(process.env.MAX_FRAME_MS), 'frame budget exceeded during ' + name);
+      if (process.env.MAX_FRAME_MS && p(1) > Number(process.env.MAX_FRAME_MS)) {
+        // Keep sampling the remaining interactions even if one phase misses its budget.
+        console.error('Frame budget exceeded during ' + name);
+        process.exitCode = 1;
       }
       if (['drag', 'resume', 'drag after skip'].includes(name))
         assert.ok(moving > 10, 'camera stalled during ' + name);
     }
   }
-  await measure('rotate', () => page.waitForTimeout(4000));
+  await measure('rotate', () => page.waitForTimeout(Number(process.env.ROTATE_MS ?? 4000)));
   const x = viewport.width / 2,
     y = viewport.height / 2;
-  const cdp = mobile && (await page.context().newCDPSession(page));
+  const cdp = touchScreen && (await page.context().newCDPSession(page));
   const touch = (type, points) =>
     cdp.send('Input.dispatchTouchEvent', {
       type,
       touchPoints: points.map(([x, y], id) => ({ x, y, id })),
     });
   async function drag(name, duration) {
-    if (mobile) await touch('touchStart', [[x, y]]);
+    if (touchScreen) await touch('touchStart', [[x, y]]);
     else {
       await page.mouse.move(x, y);
       await page.mouse.down();
@@ -156,17 +137,17 @@ try {
       while (performance.now() - start < duration) {
         const t = (performance.now() - start) / 400;
         const point = [x + Math.sin(t) * x * 0.72, y + Math.sin(t * 2) * 80];
-        if (mobile) await touch('touchMove', [point]);
+        if (touchScreen) await touch('touchMove', [point]);
         else await page.mouse.move(...point);
         await page.waitForTimeout(12);
       }
-      if (mobile) await touch('touchEnd', []);
+      if (touchScreen) await touch('touchEnd', []);
       else await page.mouse.up();
     });
   }
   await drag('drag', 4000);
   await measure('zoom', async () => {
-    if (mobile) {
+    if (touchScreen) {
       const pinch = (r) => [
         [x - r, y],
         [x + r, y],
@@ -184,7 +165,7 @@ try {
       await page.waitForTimeout(45);
     }
   });
-  if (mobile) {
+  if (touchScreen) {
     assert.ok(
       (await page.locator('body').innerText()).includes('3 tries left'),
       'gesture counted as a guess',
@@ -201,7 +182,9 @@ try {
   await page.waitForTimeout(400);
   await measure('resume', () => page.waitForTimeout(1800));
   await measure('skip', async () => {
-    await page.getByRole('button', { name: 'Skip', exact: true }).click();
+    const skip = page.getByRole('button', { name: 'Skip', exact: true });
+    if (touchScreen) await skip.tap();
+    else await skip.click();
     await page.waitForTimeout(1800);
   });
   await drag('drag after skip', 2600);

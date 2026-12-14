@@ -124,6 +124,16 @@ function Globe({
   }, [onError]);
 
   useEffect(() => {
+    const camera = globeRef.current?.camera();
+    if (!(camera instanceof PerspectiveCamera)) return;
+    // At the default orbit the globe spans ~64% of the viewport height.
+    // Reserve 70% of that height in width, keeping a margin on tall phones.
+    // Changing the projection preserves the user's orbit and pinch distance.
+    camera.zoom = Math.min(1, dimensions.width / (dimensions.height * 0.7));
+    camera.updateProjectionMatrix();
+  }, [dimensions]);
+
+  useEffect(() => {
     layer.current?.update(regionsFound, skippedRegions);
   }, [regionsFound, skippedRegions, onError]);
 
@@ -165,7 +175,9 @@ function Globe({
     if (!focus) return;
     const { lat, lng, width, height } = focus;
     const extent = Math.max(height, (width * window.innerHeight) / window.innerWidth);
-    const altitude = Math.min(1.7, Math.max(0.14, extent * 0.045));
+    const camera = globe.camera();
+    const scale = camera instanceof PerspectiveCamera ? camera.zoom : 1;
+    const altitude = Math.min(1.7, Math.max(0.14, extent * 0.045) * scale);
     if (reducedMotion) {
       globe.pointOfView({ lat, lng, altitude });
       return;

@@ -1,5 +1,5 @@
-import { FC, useEffect, useRef } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { FC, useEffect } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { FeedbackState } from '../../types/game.types';
 import { getStreakState } from '../../lib/scoring';
@@ -18,22 +18,11 @@ const POSITIVE_COPY = {
 };
 
 const FeedbackOverlay: FC<FeedbackOverlayProps> = ({ feedback, currentGuessErrors }) => {
-  const revisionRef = useRef(0);
+  const reducedMotion = useReducedMotion();
   const { isCoarsePointer } = useIsMobileViewport();
 
   useEffect(() => {
-    if (feedback) {
-      revisionRef.current += 1;
-    }
-  }, [feedback]);
-
-  useEffect(() => {
-    if (
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
-      !feedback ||
-      feedback.outcome !== 'correct' ||
-      feedback.streak < 4
-    ) {
+    if (reducedMotion || !feedback || feedback.outcome !== 'correct' || feedback.streak < 4) {
       return;
     }
 
@@ -53,14 +42,14 @@ const FeedbackOverlay: FC<FeedbackOverlayProps> = ({ feedback, currentGuessError
         scalar: 0.84 + intensity,
       });
     });
-  }, [feedback, isCoarsePointer]);
+  }, [feedback, isCoarsePointer, reducedMotion]);
 
   if (!feedback) {
     return null;
   }
 
   const streakState = getStreakState(feedback.streak);
-  const positiveIndex = revisionRef.current % POSITIVE_COPY[streakState.key].length;
+  const positiveIndex = Math.max(0, feedback.streak - 1) % POSITIVE_COPY[streakState.key].length;
   const remainingTries = Math.max(0, 3 - currentGuessErrors);
 
   let title = 'Miss';
@@ -90,31 +79,26 @@ const FeedbackOverlay: FC<FeedbackOverlayProps> = ({ feedback, currentGuessError
   }
 
   return (
-    <AnimatePresence>
-      <motion.div
-        role="status"
-        key={`feedback-${revisionRef.current}`}
-        initial={{ opacity: 0, scale: 0.58, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 1.12, y: -26 }}
-        transition={{ duration: 0.25 }}
-        className="fixed top-[38%] sm:top-1/3 left-1/2 -translate-x-1/2 z-30 pointer-events-none"
-      >
-        <div className="rounded-3xl border border-white/10 bg-slate-950/70 px-6 py-4 text-center backdrop-blur-xl shadow-2xl min-w-[13rem]">
-          <span className={`block text-3xl sm:text-4xl font-bold drop-shadow-2xl ${titleClassName}`}>
-            {title}
+    <motion.div
+      role="status"
+      key={feedback.skippedRegion ?? `${feedback.outcome}-${feedback.streak}-${currentGuessErrors}`}
+      initial={reducedMotion ? false : { opacity: 0, scale: 0.8, y: 12 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      transition={{ duration: 0.25 }}
+      className="game-feedback max-w-full"
+    >
+      <div className="rounded-3xl border border-white/10 bg-slate-950/70 px-4 py-3 text-center backdrop-blur-xl shadow-2xl">
+        <span className={`block text-xl sm:text-3xl font-bold drop-shadow-2xl ${titleClassName}`}>
+          {title}
+        </span>
+        <span className="block text-sm sm:text-base font-medium text-slate-200/90 mt-1">{subtitle}</span>
+        {feedback.scoreDelta > 0 && (
+          <span className="block text-xs sm:text-sm font-semibold tracking-[0.18em] uppercase text-cyan-300 mt-2">
+            +{feedback.scoreDelta} points
           </span>
-          <span className="block text-sm sm:text-base font-medium text-slate-200/90 mt-1">
-            {subtitle}
-          </span>
-          {feedback.scoreDelta > 0 && (
-            <span className="block text-xs sm:text-sm font-semibold tracking-[0.18em] uppercase text-cyan-300 mt-2">
-              +{feedback.scoreDelta} points
-            </span>
-          )}
-        </div>
-      </motion.div>
-    </AnimatePresence>
+        )}
+      </div>
+    </motion.div>
   );
 };
 

@@ -1,0 +1,167 @@
+// Exercise the production export in one continuous run per input type.
+import assert from 'node:assert/strict';
+import { chromium, webkit } from 'playwright-core';
+import { serveExport } from './serve-export.mjs';
+
+const touchSizes = [
+  [320, 568],
+  [375, 667],
+  [390, 844],
+  [430, 932],
+  [600, 960],
+  [768, 1024],
+  [820, 1180],
+  [1024, 1366],
+].flatMap(([w, h]) => [
+  [w, h],
+  [h, w],
+]);
+const desktopSizes = [
+  [640, 480],
+  [800, 600],
+  [1024, 768],
+  [1280, 800],
+  [1366, 768],
+  [1920, 1080],
+];
+const country = 'Democratic Republic of the Congo';
+
+async function checkDisplays(browser, url, touch) {
+  const sizes = touch ? touchSizes : desktopSizes;
+  const page = await browser.newPage({
+    viewport: { width: sizes[0][0], height: sizes[0][1] },
+    hasTouch: touch,
+    isMobile: touch,
+    deviceScaleFactor: touch ? 2 : 1,
+    reducedMotion: 'reduce',
+  });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.setDefaultTimeout(8000);
+  // Never contact a configured leaderboard while exercising its dialog.
+  await page.route('**/rest/v1/**', (route) => route.fulfill({ json: [] }));
+  // Keep the real geography but force a long prompt and a one-question run.
+  await page.route('**/data/world.optimized.geo.json*', async (route) => {
+    const map = await (await route.fetch()).json();
+    for (const { properties } of map.features) {
+      if (properties.name_long !== country) properties.pop_est = 0;
+    }
+    await route.fulfill({ json: map });
+  });
+  await page.goto(url);
+  const button = (name) => page.getByRole('button', { name, exact: typeof name === 'string' });
+  const press = (name) => (touch ? button(name).tap() : button(name).click());
+  const canvas = page.locator('.scene-container canvas');
+  await button('Skip').waitFor();
+  const initialCanvas = await canvas.elementHandle();
+
+  async function resize(width, height) {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(
+      ([w, h]) => {
+        const c = document.querySelector('.scene-container canvas');
+        return c?.clientWidth === w && c.clientHeight === h;
+      },
+      [width, height],
+    );
+    assert.ok(await initialCanvas.evaluate((c) => c.isConnected), 'globe remounted');
+  }
+
+  for (const [width, height] of sizes) {
+    await resize(width, height);
+    const issues = await page.evaluate(
+      ({ touch, country }) => {
+        const issues = [];
+        const canvas = document.querySelector('.scene-container canvas');
+        const visible = (el) => {
+          const r = el.getBoundingClientRect();
+          return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
+        };
+        if (document.elementFromPoint(innerWidth / 2, innerHeight / 2) !== canvas)
+          issues.push('centre blocked');
+        const prompt = document.querySelector('button[aria-expanded]');
+        if (!prompt.textContent.includes(country) || !visible(prompt)) issues.push('missing prompt');
+        for (const el of document.querySelectorAll('button')) {
+          if (!el.offsetWidth) continue;
+          const r = el.getBoundingClientRect();
+          const label = el.getAttribute('aria-label') || el.innerText;
+          if (
+            !visible(el) ||
+            !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+          )
+            issues.push('obscured ' + label);
+          if (touch && (r.width < 44 || r.height < 44)) issues.push('small target ' + label);
+        }
+        if (innerHeight <= 500 && innerWidth > innerHeight) {
+          const radius = innerHeight * 0.32;
+          if (
+            prompt.getBoundingClientRect().left < innerWidth / 2 + radius ||
+            document.querySelector('.game-hint').getBoundingClientRect().right > innerWidth / 2 - radius
+          )
+            issues.push('controls cover the globe');
+        }
+        return issues;
+      },
+      { touch, country },
+    );
+    assert.deepEqual(issues, [], width + '×' + height + ' ' + issues.join(', '));
+  }
+  console.log(touch ? 'Touch' : 'Desktop', sizes.map((s) => s.join('×')).join(' '));
+  if (touch) {
+    await press(/Got it/);
+    await resize(390, 844);
+    // With automatic rotation disabled, a tap in North Africa is a wrong guess.
+    await page.touchscreen.tap(221, 332);
+    await page.getByText('2 tries left').waitFor();
+    await resize(844, 390);
+    await press('Settings');
+    await press('N. America');
+    await resize(768, 1024);
+    await press('Keep playing');
+    await page.getByText('2 tries left').waitFor();
+    for (const [open, close] of [
+      ['Profile', 'Close profile'],
+      ['Leaderboard', 'Close leaderboard'],
+      ['About Mappil', 'Close About Mappil'],
+    ]) {
+      await press(open);
+      await resize(1024, 768);
+      await page.getByRole('dialog').getByRole('button', { name: close, exact: true }).tap();
+      await resize(768, 1024);
+    }
+    await resize(320, 568);
+    await press('Skip');
+    const status = page.getByRole('status').filter({ hasText: country });
+    await status.waitFor();
+    assert.ok(
+      await status.evaluate(
+        (el) => el.getBoundingClientRect().right <= innerWidth && el.getBoundingClientRect().left >= 0,
+      ),
+      'feedback clipped',
+    );
+    await page.getByRole('dialog', { name: 'Game complete' }).waitFor();
+    await resize(568, 320);
+    await press(/Practise missed countries/);
+    await resize(820, 1180);
+    await press('Skip');
+    await page.getByRole('dialog', { name: 'Practice complete' }).waitFor();
+    await resize(320, 568);
+    await press('Back to free play');
+    await button('Settings').waitFor();
+    console.log('Tap, rotation, settings, dialogs, results and practice passed');
+  }
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
+const useWebKit = process.argv.includes('--webkit');
+const browser = useWebKit ? await webkit.launch() : await chromium.launch({ channel: 'chromium' });
+const server = await serveExport('out');
+try {
+  console.log(browser.browserType().name(), browser.version());
+  await checkDisplays(browser, server.url, true);
+  await checkDisplays(browser, server.url, false);
+} finally {
+  await browser.close();
+  server.close();
+}

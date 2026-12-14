@@ -12,22 +12,44 @@ On the local production exports, desktop auto-rotation went from 4,085 WebGL dra
 
 | Revised build | Automatic rotation | Drag | Zoom | Resume | Skip | Drag after skip |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Desktop, 1280 × 800, p95 ms | 16.7 | 16.7 | 16.7 | 16.7 | 16.7 | 16.8 |
-| Touch emulation, 390 × 844, p95 ms | 16.7 | 16.7 | 16.7 | 16.7 | 16.7 | 16.7 |
+| Desktop, 1280 × 800, p95 ms | 16.8 | 16.8 | 16.7 | 16.7 | 16.7 | 16.7 |
+| Phone portrait, 390 × 844, p95 ms | 16.8 | 16.8 | 16.7 | 16.7 | 16.8 | 16.8 |
+| Phone landscape, 844 × 390, p95 ms | 16.7 | 16.7 | 16.7 | 16.8 | 16.7 | 16.8 |
+| Tablet portrait, 768 × 1024, p95 ms | 16.7 | 16.7 | 16.7 | 16.7 | 16.7 | 16.7 |
+| Tablet landscape, 1024 × 768, p95 ms | 16.7 | 16.7 | 16.7 | 16.7 | 16.8 | 16.7 |
 
-Chromium 159 used Metal on an Apple M5 Pro. Both runs used the same daily target, Poland. Across the measured phases, no interval between submitted frames exceeded 16.8 ms. The camera changed on all 240 sampled frames of automatic rotation in each run. A mobile drag and two-finger pinch left the target and attempts untouched. The [benchmark](../scripts/benchmark-globe.mjs) samples animation timestamps with WebGL draw calls and a component of the model-view matrix. It measures submission cadence. Physical display timing, real phone performance and battery use remain unmeasured. With SwiftShader software rendering in the same touch viewport, rotation and drag each had 11 intervals above 25 ms, peaking at 33.4 ms. Skip peaked at 50 ms.
+Chromium 159 used Metal on an Apple M5 Pro. The phone and tablet runs used emulated touch input and a device scale factor of 2. All runs used the same daily target, Poland. The table gives p95 frame intervals from the complete standard runs. The first landscape tablet run stopped when one automatic rotation interval reached 33.3 ms, exceeding the 25 ms budget. The table includes the complete repeat for that size. The additional 20-second landscape rotation sampled 1,200 frames and peaked at 16.8 ms. Across all 7,358 sampled frames, including the interrupted run, one interval exceeded 25 ms.
+
+The camera changed on every sampled frame of automatic rotation. Touch drags and two-finger pinches left the target and attempts untouched. The [benchmark](../scripts/benchmark-globe.mjs) samples animation timestamps with WebGL draw calls and a component of the model-view matrix. It measures submission cadence. Physical display timing, real phone performance and battery use remain unmeasured. In the earlier SwiftShader software run at 390 × 844, rotation and drag each had 11 intervals above 25 ms, peaking at 33.4 ms. Skip peaked at 50 ms.
 
 To reproduce after installing dependencies, run the following commands. Omit the optional frame budget to collect timings on slower machines.
 
 ```sh
 npm run build
-npx playwright-core install chromium
+npx playwright-core install chromium webkit
+npm run test:displays
+npm run test:displays -- --webkit
 MAX_FRAME_MS=25 npm run bench:globe
 MAX_FRAME_MS=25 npm run bench:globe -- --mobile
+MAX_FRAME_MS=25 npm run bench:globe -- --mobile --landscape
+MAX_FRAME_MS=25 npm run bench:globe -- --tablet
+MAX_FRAME_MS=25 npm run bench:globe -- --tablet --landscape
+ROTATE_MS=20000 MAX_FRAME_MS=25 npm run bench:globe -- --tablet --landscape
 SOFTWARE=1 npm run bench:globe -- --mobile
 ```
 
 The [geometry tests](../src/components/globe/regionLayer.test.ts) check every triangle for intersection with the ocean, all 242 target points for containment and centre-screen selection, open water, answer colours and reset. Visual checks covered the South Pole at two zoom levels and a long country name at widths of 320 and 390 px. Skip measured 71 × 44 CSS pixels at both widths.
+
+### Screen sizes and orientation
+
+The [display checks](../scripts/check-displays.mjs) passed in Chromium 159 and WebKit 27.2 on the static export. The script keeps the map geometry and limits the question pool to the Democratic Republic of the Congo. It checks the same canvas across resizes, visibility and hit testing of the controls, a clear centre for gestures and 44 px minimum touch targets on the game screen.
+
+| Input | Viewports in CSS pixels |
+| --- | --- |
+| Emulated touch, each tested in both orientations | 320 × 568, 375 × 667, 390 × 844, 430 × 932, 600 × 960, 768 × 1024, 820 × 1180, 1024 × 1366 |
+| Mouse | 640 × 480, 800 × 600, 1024 × 768, 1280 × 800, 1366 × 768, 1920 × 1080 |
+
+The touch flow preserved an incorrect guess across orientation changes and cancelled settings. It opened and resized Profile, Leaderboard and About, checked the full skip message at 320 px, and completed missed-country practice. These checks use browser emulation. Physical touch hardware and mobile browser controls remain untested.
 
 ### Cold startup
 

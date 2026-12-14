@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 
+const compactQuery = '(max-width: 639px), (max-height: 500px)';
+
 export function useIsMobileViewport() {
   const [isMobile, setIsMobile] = useState(() => {
     if (typeof window === 'undefined') return false;
-    return window.matchMedia('(max-width: 639px)').matches || window.matchMedia('(pointer: coarse)').matches;
+    return window.matchMedia(compactQuery).matches || window.matchMedia('(pointer: coarse)').matches;
   });
-  
+
   const [isCoarsePointer, setIsCoarsePointer] = useState(() => {
     if (typeof window === 'undefined') return false;
     return window.matchMedia('(pointer: coarse)').matches;
@@ -14,34 +16,34 @@ export function useIsMobileViewport() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const widthMediaQuery = window.matchMedia('(max-width: 639px)');
+    const sizeMediaQuery = window.matchMedia(compactQuery);
     const pointerMediaQuery = window.matchMedia('(pointer: coarse)');
 
-    const handleWidthChange = (e: MediaQueryListEvent) => {
+    const handleSizeChange = (e: MediaQueryListEvent) => {
       setIsMobile(e.matches || pointerMediaQuery.matches);
     };
 
     const handlePointerChange = (e: MediaQueryListEvent) => {
-      setIsMobile(widthMediaQuery.matches || e.matches);
+      setIsMobile(sizeMediaQuery.matches || e.matches);
       setIsCoarsePointer(e.matches);
     };
 
     // Modern browsers support addEventListener on MediaQueryList
-    if (widthMediaQuery.addEventListener) {
-      widthMediaQuery.addEventListener('change', handleWidthChange);
+    if (sizeMediaQuery.addEventListener) {
+      sizeMediaQuery.addEventListener('change', handleSizeChange);
       pointerMediaQuery.addEventListener('change', handlePointerChange);
     } else {
       // Fallback for older browsers
-      widthMediaQuery.addListener(handleWidthChange);
+      sizeMediaQuery.addListener(handleSizeChange);
       pointerMediaQuery.addListener(handlePointerChange);
     }
 
     return () => {
-      if (widthMediaQuery.removeEventListener) {
-        widthMediaQuery.removeEventListener('change', handleWidthChange);
+      if (sizeMediaQuery.removeEventListener) {
+        sizeMediaQuery.removeEventListener('change', handleSizeChange);
         pointerMediaQuery.removeEventListener('change', handlePointerChange);
       } else {
-        widthMediaQuery.removeListener(handleWidthChange);
+        sizeMediaQuery.removeListener(handleSizeChange);
         pointerMediaQuery.removeListener(handlePointerChange);
       }
     };

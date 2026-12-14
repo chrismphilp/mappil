@@ -45,12 +45,13 @@ const LandingPageShell = ({ content }: LandingPageShellProps) => {
         <div className="absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent" />
       </div>
 
-      <div className="fixed bottom-6 right-6 z-30 pointer-events-auto">
+      <div className="fixed bottom-[max(var(--sab),1rem)] right-[max(var(--sar),1rem)] z-30 pointer-events-auto sm:bottom-[max(var(--sab),1.5rem)] sm:right-[max(var(--sar),1.5rem)]">
         <button
           type="button"
-          onClick={() => setShowAbout((current) => !current)}
+          onClick={() => setShowAbout(true)}
           className="w-12 h-12 flex items-center justify-center bg-slate-800/85 hover:bg-slate-700/85 backdrop-blur border border-slate-600 rounded-full text-slate-200 shadow-xl transition-all"
-          aria-label={showAbout ? 'Close About Mappil' : 'About Mappil'}
+          aria-label="About Mappil"
+          aria-haspopup="dialog"
         >
           <svg
             width="24"
@@ -62,18 +63,9 @@ const LandingPageShell = ({ content }: LandingPageShellProps) => {
             strokeLinecap="round"
             strokeLinejoin="round"
           >
-            {showAbout ? (
-              <>
-                <path d="M18 6 6 18" />
-                <path d="m6 6 12 12" />
-              </>
-            ) : (
-              <>
-                <circle cx="12" cy="12" r="10" />
-                <path d="M12 16v-4" />
-                <path d="M12 8h.01" />
-              </>
-            )}
+            <circle cx="12" cy="12" r="10" />
+            <path d="M12 16v-4" />
+            <path d="M12 8h.01" />
           </svg>
         </button>
       </div>
