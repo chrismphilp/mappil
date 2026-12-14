@@ -1,0 +1,35 @@
+name: Lighthouse
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  lighthouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npx playwright-core install --with-deps chromium
+      # A fast error screen must never pass as a playable game.
+      - run: npm run test:displays
+      - run: npm run test:lighthouse
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-audits
+          path: .lighthouse/*.json
+          include-hidden-files: true
+          retention-days: 7

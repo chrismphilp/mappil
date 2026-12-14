@@ -1,36 +1,13 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { ActionType, ContinentFilter, Difficulty, GameMode, type GameState } from '../../types/game.types';
-import { loadGeoJson } from '../../data/maps';
+import { readFileSync } from 'node:fs';
+import { loadMap } from '../../data/maps';
 import { buildInitialState, gameStateReducer } from './useGameState';
 
 const ORIGINAL_DATE_NOW = Date.now;
 const ORIGINAL_FETCH = globalThis.fetch;
-const TEST_GEOJSON = {
-  features: [
-    {
-      properties: {
-        continent: ContinentFilter.EUROPE,
-        name_long: 'France',
-        pop_est: 68_000_000,
-      },
-    },
-    {
-      properties: {
-        continent: ContinentFilter.EUROPE,
-        name_long: 'Spain',
-        pop_est: 48_000_000,
-      },
-    },
-    {
-      properties: {
-        continent: ContinentFilter.EUROPE,
-        name_long: 'Germany',
-        pop_est: 84_000_000,
-      },
-    },
-  ],
-};
+const mapText = readFileSync('public/data/globe-v1.json', 'utf8');
 
 function createState(overrides: Partial<GameState> = {}): GameState {
   return {
@@ -48,15 +25,8 @@ function createState(overrides: Partial<GameState> = {}): GameState {
 
 beforeEach(async () => {
   Date.now = () => 5_000;
-  globalThis.fetch = async () =>
-    ({
-      headers: {
-        get: () => null,
-      },
-      body: null,
-      text: async () => JSON.stringify(TEST_GEOJSON),
-    }) as unknown as Response;
-  await loadGeoJson();
+  globalThis.fetch = async () => new Response(mapText);
+  await loadMap();
 });
 
 afterEach(() => {

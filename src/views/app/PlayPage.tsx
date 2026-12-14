@@ -1,14 +1,13 @@
 'use client';
 
-import React, { FC, useCallback, useEffect, useRef, useState, useMemo } from 'react';
-import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { loadGeoJson, type GeoJsonLoadStage } from '../../data/maps';
+import { loadMap } from '../../data/maps';
 import { ContinentFilter, Difficulty, GameMode, ChallengeType } from '../../types/game.types';
-import LoadingOverlay from '../../components/app/LoadingOverlay';
-import GameContent, { preloadGlobe } from '../../components/game/GameContent';
+import { LoadFailure } from '../../components/app/LoadFailure';
+import GameContent from '../../components/game/GameContent';
 import { getDailyChallengeConfig } from '../../lib/dailyChallenge';
-import { getFriendChallenge, FriendChallenge } from '../../lib/friendChallenge';
+import type { FriendChallenge } from '../../lib/friendChallenge';
 import { SUPABASE_UNAVAILABLE_MESSAGE } from '../../lib/supabase';
 
 interface PlayPageProps {
@@ -16,218 +15,103 @@ interface PlayPageProps {
   difficulty?: Difficulty;
   gameMode?: GameMode;
   dailyChallenge?: boolean;
-  suppressSEO?: boolean;
+  paused?: boolean;
+  setStatus: (status: string | null) => void;
 }
 
-type StartupStage =
-  | 'loading_challenge'
-  | 'loading_regions'
-  | 'preparing_regions'
-  | 'loading_globe'
-  | 'finalizing_interaction';
+function option<T extends string>(value: string | null, allowed: T[], fallback: T) {
+  return allowed.find((item) => item === value) ?? fallback;
+}
 
-const STARTUP_STAGE_LABELS: Record<StartupStage, string> = {
-  loading_challenge: 'Loading challenge',
-  loading_regions: 'Loading region data',
-  preparing_regions: 'Preparing regions',
-  loading_globe: 'Loading globe',
-  finalizing_interaction: 'Finalizing interaction',
-};
-
-const PlayPage: FC<PlayPageProps> = ({
-  continent,
-  difficulty,
-  gameMode,
-  dailyChallenge = false,
-  suppressSEO = false,
-}) => {
-  const searchParams = useSearchParams();
-  const isDaily = dailyChallenge || searchParams?.get('daily') === 'true';
-  const challengeParam = searchParams?.get('challenge') ?? null;
-
-  const dailyConfig = useMemo(() => isDaily ? getDailyChallengeConfig() : null, [isDaily]);
-
-  const [friendConfig, setFriendConfig] = useState<FriendChallenge | null>(null);
-  const [friendConfigLoading, setFriendConfigLoading] = useState(!!challengeParam);
-  const [friendChallengeError, setFriendChallengeError] = useState<string | null>(null);
+export default function PlayPage(props: PlayPageProps) {
+  const query = useSearchParams();
+  const challengeId = query?.get('challenge');
+  const isDaily = !challengeId && (props.dailyChallenge || query?.get('daily') === 'true');
+  const daily = useMemo(() => (isDaily ? getDailyChallengeConfig() : null), [isDaily]);
+  const [loadedFriend, setFriend] = useState<FriendChallenge | null>(null);
+  const friend = loadedFriend?.id === challengeId ? loadedFriend : null;
+  const [failure, setFailure] = useState('');
+  const [mapReady, setMapReady] = useState(false);
+  const { setStatus } = props;
+  const handleReady = useCallback(() => setStatus(null), [setStatus]);
 
   useEffect(() => {
-    if (challengeParam) {
-      getFriendChallenge(challengeParam)
-        .then((config) => {
-          setFriendConfig(config);
-          setFriendChallengeError(null);
-        })
-        .catch((error: any) => {
-          console.error(error);
-          setFriendChallengeError(error?.message ?? 'Unable to load this challenge.');
-        })
-        .finally(() => {
-          setFriendConfigLoading(false);
-        });
-    }
-  }, [challengeParam]);
-
-  const initialContinent = useMemo(() => {
-    if (friendConfig) return friendConfig.continent;
-    if (dailyConfig) return dailyConfig.continent;
-    if (continent) return continent;
-    const p = searchParams?.get('continent');
-    if (p && Object.values(ContinentFilter).includes(p as ContinentFilter)) {
-      return p as ContinentFilter;
-    }
-    return ContinentFilter.WORLD;
-  }, [searchParams, continent, dailyConfig, friendConfig]);
-
-  const initialDifficulty = useMemo(() => {
-    if (friendConfig) return friendConfig.difficulty;
-    if (dailyConfig) return dailyConfig.difficulty;
-    if (difficulty) return difficulty;
-    const p = searchParams?.get('difficulty');
-    if (p && Object.values(Difficulty).includes(p as Difficulty)) {
-      return p as Difficulty;
-    }
-    return Difficulty.MEDIUM;
-  }, [searchParams, difficulty, dailyConfig, friendConfig]);
-
-  const initialGameMode = useMemo(() => {
-    if (friendConfig) return friendConfig.game_mode;
-    if (dailyConfig) return dailyConfig.gameMode;
-    if (gameMode) return gameMode;
-    const p = searchParams?.get('mode');
-    if (p && Object.values(GameMode).includes(p as GameMode)) {
-      return p as GameMode;
-    }
-    return GameMode.QUICK;
-  }, [searchParams, gameMode, dailyConfig, friendConfig]);
-
-  const [dataProgress, setDataProgress] = useState<number | null>(0);
-  const [geoJsonStage, setGeoJsonStage] = useState<GeoJsonLoadStage>('loading');
-  const [globeModuleLoaded, setGlobeModuleLoaded] = useState(false);
-  const [globeReady, setGlobeReady] = useState(false);
-  const globeReadyRef = useRef(false);
-  const dataLoaded = geoJsonStage === 'ready';
-
-  useEffect(() => {
+    if (!challengeId) return;
     let active = true;
-    let frameId = 0;
-
-    void preloadGlobe().then(() => {
-      if (active) {
-        setGlobeModuleLoaded(true);
-      }
-    });
-
-    loadGeoJson((state) => {
-      cancelAnimationFrame(frameId);
-      frameId = requestAnimationFrame(() => {
-        if (active) {
-          setGeoJsonStage(state.stage);
-
-          if (state.stage === 'loading') {
-            setDataProgress(state.fraction ?? null);
-          } else if (state.stage === 'ready') {
-            setDataProgress(1);
-          } else {
-            setDataProgress(null);
-          }
-        }
+    import('../../lib/friendChallenge')
+      .then(({ getFriendChallenge }) => getFriendChallenge(challengeId))
+      .then((result) => {
+        if (!active) return;
+        if (result) setFriend(result);
+        else setFailure('This challenge link is invalid or has expired.');
+      })
+      .catch((error) => {
+        if (active)
+          setFailure(
+            error?.message === SUPABASE_UNAVAILABLE_MESSAGE
+              ? 'Online challenges are unavailable. You can still play offline on the home page.'
+              : 'Could not reach the challenge service. Check your connection and retry.',
+          );
       });
-    });
-
     return () => {
       active = false;
-      cancelAnimationFrame(frameId);
     };
+  }, [challengeId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    loadMap(signal)
+      .then(() => {
+        if (!signal.aborted) setMapReady(true);
+      })
+      .catch(() => {
+        if (!signal.aborted)
+          setFailure('The map could not be loaded. Check your connection and retry.');
+      });
+    return () => controller.abort();
   }, []);
 
-  const handleGlobeReady = useCallback(() => {
-    if (!globeReadyRef.current) {
-      globeReadyRef.current = true;
-      setGlobeReady(true);
-    }
-  }, []);
+  const waitingForFriend = challengeId && friend?.id !== challengeId;
+  useEffect(() => {
+    if (failure) setStatus(null);
+    else if (waitingForFriend) setStatus('Loading challenge');
+    else if (mapReady) setStatus('Preparing the globe');
+  }, [failure, waitingForFriend, mapReady, setStatus]);
 
-  if (challengeParam && !friendConfig && !friendConfigLoading) {
-    const onlineFeaturesUnavailable =
-      friendChallengeError === SUPABASE_UNAVAILABLE_MESSAGE;
-
-    return (
-      <div className="fixed inset-0 bg-slate-950 flex flex-col items-center justify-center z-50 p-4 text-center">
-        <h2 className="text-2xl font-bold text-white mb-2">
-          {onlineFeaturesUnavailable ? 'Online Features Unavailable' : 'Challenge Not Found'}
-        </h2>
-        <p className="text-slate-400 mb-6">
-          {onlineFeaturesUnavailable
-            ? friendChallengeError
-            : 'This challenge link might be invalid or has expired.'}
-        </p>
-        <Link href="/" className="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-full font-bold transition-colors">
-          Return Home
-        </Link>
-      </div>
-    );
-  }
-
-  const loadingState = useMemo(() => {
-    if (friendConfigLoading) {
-      return {
-        label: STARTUP_STAGE_LABELS.loading_challenge,
-      };
-    }
-
-    if (geoJsonStage === 'loading') {
-      return {
-        label: STARTUP_STAGE_LABELS.loading_regions,
-        progress: dataProgress ?? undefined,
-      };
-    }
-
-    if (geoJsonStage === 'parsing') {
-      return {
-        label: STARTUP_STAGE_LABELS.preparing_regions,
-      };
-    }
-
-    if (globeReady) {
-      return null;
-    }
-
-    if (!globeModuleLoaded) {
-      return {
-        label: STARTUP_STAGE_LABELS.loading_globe,
-      };
-    }
-
-    return {
-      label: STARTUP_STAGE_LABELS.finalizing_interaction,
-    };
-  }, [dataProgress, friendConfigLoading, geoJsonStage, globeModuleLoaded, globeReady]);
-
-  const isLoading = loadingState !== null;
-
+  if (failure) return <LoadFailure message={failure} />;
+  if (!mapReady || waitingForFriend) return null;
   return (
-    <>
-      {dataLoaded && !friendConfigLoading && (
-        <GameContent 
-          onGlobeReady={handleGlobeReady} 
-          initialContinent={initialContinent}
-          initialDifficulty={initialDifficulty}
-          initialGameMode={initialGameMode}
-          challengeId={friendConfig ? friendConfig.id : dailyConfig?.challengeId}
-          challengeType={friendConfig ? ChallengeType.FRIEND : (dailyConfig ? ChallengeType.DAILY : undefined)}
-          seed={friendConfig ? friendConfig.seed : dailyConfig?.seed}
-          isDailyChallenge={!!dailyConfig}
-        />
-      )}
-      {isLoading && loadingState && (
-        <LoadingOverlay
-          label={loadingState.label}
-          progress={loadingState.progress}
-        />
-      )}
-    </>
+    <GameContent
+      key={challengeId ?? daily?.challengeId ?? 'free'}
+      paused={props.paused ?? false}
+      onGlobeReady={handleReady}
+      initialContinent={
+        friend?.continent ??
+        daily?.continent ??
+        props.continent ??
+        option(
+          query?.get('continent') ?? null,
+          Object.values(ContinentFilter),
+          ContinentFilter.WORLD,
+        )
+      }
+      initialDifficulty={
+        friend?.difficulty ??
+        daily?.difficulty ??
+        props.difficulty ??
+        option(query?.get('difficulty') ?? null, Object.values(Difficulty), Difficulty.MEDIUM)
+      }
+      initialGameMode={
+        friend?.game_mode ??
+        daily?.gameMode ??
+        props.gameMode ??
+        option(query?.get('mode') ?? null, Object.values(GameMode), GameMode.QUICK)
+      }
+      challengeId={friend?.id ?? daily?.challengeId}
+      challengeType={friend ? ChallengeType.FRIEND : daily ? ChallengeType.DAILY : undefined}
+      seed={friend?.seed ?? daily?.seed}
+      isDailyChallenge={!!daily}
+    />
   );
-};
-
-export default PlayPage;
+}

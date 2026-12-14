@@ -12,7 +12,7 @@ const QuitChallengeButton: FC<QuitChallengeButtonProps> = ({ compact = false }) 
     whileTap={{ scale: 0.9 }}
     className={`flex items-center justify-center rounded-full text-slate-300 ${
       compact
-        ? 'h-10 w-10 border border-transparent bg-white/0 hover:bg-white/8 hover:text-red-400'
+        ? 'h-11 w-11 border border-transparent bg-white/0 hover:bg-white/8 hover:text-red-400'
         : 'h-12 w-12 border border-white/10 bg-slate-900/70 shadow-xl backdrop-blur-xl hover:text-red-400'
     }`}
     aria-label="Quit Challenge"

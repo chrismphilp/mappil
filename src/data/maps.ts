@@ -1,63 +1,77 @@
+import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { Difficulty, ContinentFilter } from '../types/game.types';
 
-let geoJsonData: any = null;
-
-export type GeoJsonLoadStage = 'loading' | 'parsing' | 'ready';
-
-export interface GeoJsonLoadState {
-  stage: GeoJsonLoadStage;
-  fraction?: number;
+export interface Region {
+  name_long: string;
+  continent: string;
+  pop_est: number;
+  focus: { lat: number; lng: number; width: number; height: number };
+  end: number;
 }
 
-export async function loadGeoJson(
-  onStateChange?: (state: GeoJsonLoadState) => void,
-): Promise<any> {
-  if (geoJsonData) {
-    onStateChange?.({ stage: 'ready', fraction: 1 });
-    return geoJsonData;
-  }
-
-  onStateChange?.({ stage: 'loading', fraction: 0 });
-
-  const response = await fetch('/data/world.optimized.geo.json');
-  const contentLength = response.headers.get('Content-Length');
-
-  if (!contentLength || !response.body) {
-    const text = await response.text();
-    onStateChange?.({ stage: 'parsing' });
-    geoJsonData = JSON.parse(text);
-    onStateChange?.({ stage: 'ready', fraction: 1 });
-    return geoJsonData;
-  }
-
-  const total = parseInt(contentLength, 10);
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let received = 0;
-
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    received += value.length;
-    onStateChange?.({ stage: 'loading', fraction: received / total });
-  }
-
-  const merged = new Uint8Array(received);
-  let offset = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, offset);
-    offset += chunk.length;
-  }
-
-  onStateChange?.({ stage: 'parsing' });
-  geoJsonData = JSON.parse(new TextDecoder().decode(merged));
-  onStateChange?.({ stage: 'ready', fraction: 1 });
-  return geoJsonData;
+interface Stream {
+  count: number;
+  data: string;
 }
 
-export function getGeoJsonData(): any {
-  return geoJsonData;
+interface PackedMap {
+  regions: Region[];
+  positions: Stream;
+  triangles: Stream;
+  lines: Stream;
+}
+
+export interface WorldMap {
+  regions: Region[];
+  positions: Float32Array;
+  triangles: Uint32Array;
+  lines: Uint32Array;
+}
+
+let world: WorldMap | undefined;
+
+function decode(stream: Stream, mode: 'ATTRIBUTES' | 'TRIANGLES' | 'INDICES', stride: number) {
+  if (!Number.isSafeInteger(stream.count) || stream.count <= 0 || stream.count > 2_000_000) {
+    throw new Error('Invalid map buffer size');
+  }
+  const binary = atob(stream.data);
+  const source = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) source[i] = binary.charCodeAt(i);
+  const bytes = new Uint8Array(stream.count * stride);
+  MeshoptDecoder.decodeGltfBuffer(bytes, stream.count, stride, source, mode);
+  return bytes.buffer;
+}
+
+export async function loadMap(signal?: AbortSignal): Promise<WorldMap> {
+  if (world) return world;
+  const response = await fetch('/data/globe-v1.json', { signal });
+  if (!response.ok) throw new Error('Map unavailable');
+  const [map]: [PackedMap, void] = await Promise.all([response.json(), MeshoptDecoder.ready]);
+  signal?.throwIfAborted();
+  if (!map.regions?.length || map.regions.at(-1)?.end !== map.positions?.count) {
+    throw new Error('Invalid map');
+  }
+
+  // Unpack normalized XYZ coordinates. The fourth component is alignment padding.
+  const packed = new Int16Array(decode(map.positions, 'ATTRIBUTES', 8));
+  const positions = new Float32Array(map.positions.count * 3);
+  for (let i = 0, j = 0; i < packed.length; i += 4) {
+    positions[j++] = packed[i] / 32767;
+    positions[j++] = packed[i + 1] / 32767;
+    positions[j++] = packed[i + 2] / 32767;
+  }
+  world = {
+    regions: map.regions,
+    positions,
+    triangles: new Uint32Array(decode(map.triangles, 'TRIANGLES', 4)),
+    lines: new Uint32Array(decode(map.lines, 'INDICES', 4)),
+  };
+  return world;
+}
+
+export function getMap() {
+  if (!world) throw new Error('Map is not ready');
+  return world;
 }
 
 const POPULATION_THRESHOLDS: Record<Difficulty, number> = {
@@ -67,22 +81,9 @@ const POPULATION_THRESHOLDS: Record<Difficulty, number> = {
 };
 
 export function getFilteredRegions(difficulty: Difficulty, continent?: ContinentFilter): string[] {
-  const threshold = POPULATION_THRESHOLDS[difficulty];
-  let features = geoJsonData.features;
-
-  if (continent && continent !== ContinentFilter.WORLD) {
-    features = features.filter((f: any) => f.properties.continent === continent);
-  }
-
-  const filtered = features
-    .filter((f: any) => f.properties.pop_est > threshold)
-    .map((f: any) => f.properties.name_long);
-
-  // Fallback: if continent filter + difficulty leaves fewer than 2 countries,
-  // return all countries for that continent regardless of population
-  if (filtered.length < 2 && continent && continent !== ContinentFilter.WORLD) {
-    return features.map((f: any) => f.properties.name_long);
-  }
-
-  return filtered;
+  const { regions } = getMap();
+  const regional = continent && continent !== ContinentFilter.WORLD;
+  const pool = regional ? regions.filter((region) => region.continent === continent) : regions;
+  const filtered = pool.filter((region) => region.pop_est > POPULATION_THRESHOLDS[difficulty]);
+  return (regional && filtered.length < 2 ? pool : filtered).map((region) => region.name_long);
 }

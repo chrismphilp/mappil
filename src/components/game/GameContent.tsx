@@ -1,6 +1,6 @@
 'use client';
 
-import { FC, lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { FC, useCallback, useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useGameState } from '../../hooks/game/useGameState';
 import { ChallengeType, ContinentFilter, Difficulty, GameMode } from '../../types/game.types';
@@ -17,13 +17,12 @@ import StarfieldBackground from '../app/StarfieldBackground';
 import ProfileButton from '../profile/ProfileButton';
 import ProfilePanel from '../profile/ProfilePanel';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
-
-const loadGlobe = () => import('../globe/Globe');
-export const preloadGlobe = () => loadGlobe();
-const Globe = lazy(loadGlobe);
+import Globe from '../globe/Globe';
+import { LoadFailure } from '../app/LoadFailure';
 
 interface GameContentProps {
   onGlobeReady: () => void;
+  paused: boolean;
   initialContinent?: ContinentFilter;
   initialDifficulty?: Difficulty;
   initialGameMode?: GameMode;
@@ -35,6 +34,7 @@ interface GameContentProps {
 
 const GameContent: FC<GameContentProps> = ({
   onGlobeReady,
+  paused,
   initialContinent = ContinentFilter.WORLD,
   initialDifficulty = Difficulty.MEDIUM,
   initialGameMode = GameMode.QUICK,
@@ -69,7 +69,27 @@ const GameContent: FC<GameContentProps> = ({
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [backgroundVisible, setBackgroundVisible] = useState(false);
-  const { isMobile } = useIsMobileViewport();
+  const { isMobile, isCoarsePointer } = useIsMobileViewport();
+  const [contextLost, setContextLost] = useState(false);
+  const handleError = useCallback(() => setContextLost(true), []);
+  const [showHint, setShowHint] = useState(() => {
+    try {
+      return !localStorage.getItem('mappil_hint_seen');
+    } catch {
+      return true;
+    }
+  });
+  function dismissHint() {
+    setShowHint(false);
+    try {
+      localStorage.setItem('mappil_hint_seen', '1');
+    } catch {
+      // A private session may have disabled storage.
+    }
+  }
+  useEffect(() => {
+    if (showHint && state.startTime !== null) dismissHint();
+  }, [showHint, state.startTime]);
   const isShowingFinalFeedback = state.completionPhase === 'showing_final_feedback';
   const isCompletionReady = state.completionPhase === 'complete';
 
@@ -133,18 +153,20 @@ const GameContent: FC<GameContentProps> = ({
     onGlobeReady();
   }, [onGlobeReady]);
 
+  if (contextLost)
+    return <LoadFailure message="The graphics context was lost. Reload to restart the globe." />;
   return (
     <div className="fixed inset-0 bg-transparent overflow-hidden">
       {backgroundVisible && <StarfieldBackground />}
       <ShootingStarsBackground enabled={backgroundVisible} />
-      <Suspense fallback={null}>
-        <Globe
-          regionsFound={state.regionsFound}
-          flyToRegion={state.feedback?.outcome === 'skip' ? state.feedback.skippedRegion : null}
-          onRegionClick={selectRegion}
-          onReady={handleGlobeReady}
-        />
-      </Suspense>
+      <Globe
+        paused={paused || settingsOpen || leaderboardOpen || profileOpen || isCompletionReady}
+        onError={handleError}
+        regionsFound={state.regionsFound}
+        flyToRegion={state.feedback?.outcome === 'skip' ? state.feedback.skippedRegion : null}
+        onRegionClick={selectRegion}
+        onReady={handleGlobeReady}
+      />
 
       <HUD
         regionToFind={state.regionToFind}
@@ -161,10 +183,21 @@ const GameContent: FC<GameContentProps> = ({
         challengeType={state.challengeType}
       />
 
-      <FeedbackOverlay
-        feedback={state.feedback}
-        currentGuessErrors={state.currentGuessErrors}
-      />
+      {backgroundVisible && showHint && !state.feedback && !state.gameOver && (
+        <div className="game-notices fixed z-20 flex justify-center pointer-events-none">
+          <button
+            type="button"
+            className="game-hint pointer-events-auto flex min-h-11 items-center gap-4 rounded-2xl border border-white/15 bg-slate-950/90 px-4 py-2 text-left text-sm text-slate-100"
+            onClick={dismissHint}
+          >
+            {isCoarsePointer
+              ? 'Drag to rotate, pinch to zoom, then tap the country.'
+              : 'Drag to rotate, scroll to zoom, then click the country.'}
+            <span className="shrink-0 font-semibold text-cyan-300">Got it</span>
+          </button>
+        </div>
+      )}
+      <FeedbackOverlay feedback={state.feedback} currentGuessErrors={state.currentGuessErrors} />
 
       {!state.gameOver && (
         <div

@@ -27,3 +27,7 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Built from the checked-in country polygons by scripts/build-globe.mjs
+/public/data/globe-v1.json
+/.lighthouse/

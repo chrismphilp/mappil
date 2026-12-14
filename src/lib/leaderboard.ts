@@ -172,7 +172,7 @@ export async function fetchLeaderboard(
   challengeId?: string,
   currentPlayerId?: string,
 ): Promise<LeaderboardResult> {
-  const supabase = getSupabase();
+  const supabase = await getSupabase();
   const buildQuery = (selectColumns: string) => {
     let query = supabase.from('scores').select(selectColumns);
 

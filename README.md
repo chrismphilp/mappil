@@ -11,3 +11,44 @@ Check out the website here: https://www.mappil.com!
 | World Countries | All 230 Countries from across the globe |
 | US States | States of the United States of America |
 | UK Administrative Regions | The administrative regions of the UK |
+
+## Globe build and performance checks
+
+Use `npm run dev` or `npm run build` to generate the globe before Next.js starts. The source is `public/data/world.optimized.geo.json`. The build triangulates each country once and stores positions, land and border indices, camera targets and country metadata in `public/data/globe-v1.json`. Keep the source feature order stable because it determines seeded challenges. Run `npm run prepare:globe` after editing the source during development.
+
+Use Node 24 for the Lighthouse checks. From a clean checkout, run the following commands.
+
+```sh
+npm ci
+npm test
+npm run typecheck
+npm run build
+npx playwright-core install chromium webkit
+npm run test:displays
+npm run test:displays -- --webkit
+npm run test:lighthouse
+```
+
+The Lighthouse workflow runs three cold navigations per device profile on the homepage, `/play/` and `/world-map-quiz/`. It serves the static export with gzip compression. Each report must contain the `mappil-globe-ready` performance mark from the first WebGL render. The raw reports are available under `.lighthouse/` and in the workflow artifacts.
+
+| Regression check | Mobile | Desktop |
+| --- | ---: | ---: |
+| Minimum median Performance score | 85 | 90 |
+| Maximum median Total Blocking Time | 600 ms | 300 ms |
+| Minimum Accessibility, Best Practices and SEO score per run | 95 | 95 |
+| Maximum transferred bytes per run | 1,000,000 | 1,000,000 |
+| Maximum map transfer per run | 430,000 | 430,000 |
+
+### Rotation and input
+
+Use a hardware-accelerated Chromium browser for frame measurements. The benchmark records WebGL submissions, checks for repeated camera poses and jumps, and exercises drag, zoom, pause, resume and skip. Touch profiles also verify that dragging and pinching leave the question and attempts unchanged.
+
+```sh
+npm run bench:globe
+npm run bench:globe -- --mobile
+npm run bench:globe -- --mobile --landscape
+npm run bench:globe -- --tablet
+npm run bench:globe -- --tablet --landscape
+```
+
+Set `ROTATE_MS=20000` for a longer rotation sample or `MAX_FRAME_MS=25` to enforce a frame interval budget on a 60 Hz test machine. These timings measure submitted frames. Physical devices and displays may behave differently.

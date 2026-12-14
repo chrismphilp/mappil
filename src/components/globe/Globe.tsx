@@ -1,410 +1,133 @@
-import { FC, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import GlobeGL from 'react-globe.gl';
-import { getGeoJsonData } from '../../data/maps';
-
-const HIGH_PRECISION_CAP_COUNTRIES = new Set([
-  'Algeria',
-  'Brazil',
-  'Canada',
-  'Chad',
-  'Kazakhstan',
-  'Mongolia',
-  'Djibouti',
-  'Egypt',
-  'Eritrea',
-  'India',
-  'Niger',
-  'Norway',
-  'Oman',
-  'Paraguay',
-  'Russian Federation',
-  'Saudi Arabia',
-  'Sudan',
-  'United States',
-  'Uruguay',
-  'Uzbekistan',
-  'Yemen',
-]);
-const ULTRA_PRECISION_CAP_COUNTRIES = new Set([
-  'Argentina',
-  'Antarctica',
-  'Australia',
-  'Bolivia',
-  'Chile',
-  'China',
-  'Greenland',
-  'Libya',
-  'Somalia',
-]);
+import { memo, useCallback, useEffect, useRef, type PointerEvent } from 'react';
+import { getMap } from '../../data/maps';
+import { createGlobeScene } from './globeScene';
 
 interface GlobeProps {
   regionsFound: string[];
   flyToRegion: string | null;
+  paused: boolean;
   onRegionClick: (region: string) => void;
-  onReady?: () => void;
+  onReady: () => void;
+  onError: () => void;
 }
 
-// Compute centroid lat/lng from a GeoJSON feature
-function featureCentroid(feature: any): { lat: number; lng: number } | null {
-  const coords: number[][] = [];
-
-  function collectCoords(geometry: any) {
-    if (!geometry) return;
-    if (geometry.type === 'Polygon') {
-      geometry.coordinates[0].forEach((c: number[]) => coords.push(c));
-    } else if (geometry.type === 'MultiPolygon') {
-      geometry.coordinates.forEach((poly: number[][][]) =>
-        poly[0].forEach((c: number[]) => coords.push(c))
-      );
-    }
-  }
-
-  collectCoords(feature.geometry);
-  if (coords.length === 0) return null;
-
-  let lngSum = 0;
-  let latSum = 0;
-  for (const [lng, lat] of coords) {
-    lngSum += lng;
-    latSum += lat;
-  }
-  return { lat: latSum / coords.length, lng: lngSum / coords.length };
-}
-
-// Lazy-init centroid lookup — computed once on first access
-let centroidMap: Map<string, { lat: number; lng: number }> | null = null;
-function getCentroidMap(): Map<string, { lat: number; lng: number }> {
-  if (centroidMap) return centroidMap;
-  centroidMap = new Map();
-  const data = getGeoJsonData();
-  if (data) {
-    for (const feature of data.features) {
-      const name = (feature as any).properties.name_long;
-      const centroid = featureCentroid(feature);
-      if (name && centroid) centroidMap.set(name, centroid);
-    }
-  }
-  return centroidMap;
-}
-
-function getViewportDimensions() {
-  return {
-    width: window.innerWidth,
-    height: window.innerHeight,
-  };
-}
-
-function getTargetPixelRatio() {
-  const hasCoarsePointer =
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(pointer: coarse)').matches;
-  const maxPixelRatio = window.innerWidth < 768 || hasCoarsePointer ? 1 : 1.5;
-
-  return Math.min(window.devicePixelRatio || 1, maxPixelRatio);
-}
-
-const Globe: FC<GlobeProps> = ({ regionsFound, flyToRegion, onRegionClick, onReady }) => {
-  const globeRef = useRef<any>(null);
-  const [dimensions, setDimensions] = useState(getViewportDimensions);
-
-  const geoJsonData = getGeoJsonData();
-  const regionsFoundSet = useMemo(() => new Set(regionsFound), [regionsFound]);
-  const updateCameraClipping = useCallback(() => {
-    const globe = globeRef.current;
-    const camera = globe?.camera?.();
-    if (!camera) return;
-
-    const globeRadius = globe?.getGlobeRadius?.() ?? 100;
-    const visibleRadius = globeRadius * 1.35;
-    const distance = camera.position.length();
-    const nextNear = Math.max(0.05, distance - visibleRadius);
-    const nextFar = distance + visibleRadius;
-
-    if (Math.abs(camera.near - nextNear) > 0.01 || Math.abs(camera.far - nextFar) > 0.1) {
-      camera.near = nextNear;
-      camera.far = nextFar;
-      camera.updateProjectionMatrix();
-    }
+function Globe({ regionsFound, flyToRegion, paused, onRegionClick, onReady, onError }: GlobeProps) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const scene = useRef<ReturnType<typeof createGlobeScene>>();
+  const label = useRef<HTMLDivElement>(null);
+  const hoverTimer = useRef<number>();
+  const hideLabel = useCallback(() => {
+    window.clearTimeout(hoverTimer.current);
+    if (label.current) label.current.hidden = true;
   }, []);
+  useEffect(() => hideLabel, [hideLabel, regionsFound, paused]);
 
   useEffect(() => {
-    let frameId = 0;
-    const onResize = () => {
-      cancelAnimationFrame(frameId);
-      frameId = requestAnimationFrame(() => {
-        setDimensions(getViewportDimensions());
-        globeRef.current?.renderer()?.setPixelRatio(getTargetPixelRatio());
-      });
-    };
-
-    window.addEventListener('resize', onResize);
-
+    const element = canvas.current!;
+    const view = createGlobeScene(element, getMap(), onReady);
+    element.addEventListener('webglcontextlost', onError);
+    scene.current = view;
     return () => {
-      cancelAnimationFrame(frameId);
-      window.removeEventListener('resize', onResize);
+      element.removeEventListener('webglcontextlost', onError);
+      view.dispose();
+      scene.current = undefined;
     };
-  }, []);
+  }, [onReady, onError]);
 
-  // Configure controls — reduce sensitivity so small movements
-  // during a click don't get swallowed as drags/scrolls
   useEffect(() => {
-    if (globeRef.current) {
-      const controls = globeRef.current.controls();
-      controls.autoRotate = true;
-      controls.autoRotateSpeed = 0.4;
-      controls.enableDamping = true;
-      controls.rotateSpeed = 0.5;
-      controls.zoomSpeed = 0.6;
+    scene.current?.setPaused(paused);
+  }, [paused, onReady, onError]);
 
-      globeRef.current.renderer().setPixelRatio(getTargetPixelRatio());
-      updateCameraClipping();
-    }
-  }, [updateCameraClipping]);
-
-  const blueTexture = useMemo(() => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 2;
-    canvas.height = 2;
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      ctx.fillStyle = '#0f172a'; // A slightly blue, deep dark color to serve as oceans
-      ctx.fillRect(0, 0, 2, 2);
-    }
-    return canvas.toDataURL('image/png');
-  }, []);
-
-  // Stop auto-rotate when zoomed in
-  const AUTO_ROTATE_ALTITUDE = 1.8;
-  const handleZoom = useCallback((pov: { altitude: number }) => {
-    if (globeRef.current) {
-      globeRef.current.controls().autoRotate = pov.altitude >= AUTO_ROTATE_ALTITUDE;
-    }
-    updateCameraClipping();
-  }, [updateCameraClipping]);
-
-  // Fly to skipped region on 3rd strike
   useEffect(() => {
-    if (flyToRegion && globeRef.current) {
-      const target = getCentroidMap().get(flyToRegion);
-      if (target) {
-        globeRef.current.pointOfView(
-          { lat: target.lat, lng: target.lng, altitude: 1.5 },
-          1000
-        );
-      }
-    }
-  }, [flyToRegion]);
+    scene.current?.update(regionsFound, flyToRegion);
+  }, [regionsFound, flyToRegion, onReady, onError]);
 
-  const hoveredPolygonRef = useRef<any>(null);
-  const pointerDownPos = useRef({ x: 0, y: 0, time: 0 });
-  const activeTouchPointerIdsRef = useRef<Set<number>>(new Set());
-  const suppressTouchTapRef = useRef(false);
+  useEffect(() => {
+    if (flyToRegion) scene.current?.focus(flyToRegion);
+    return () => scene.current?.stopFlight();
+  }, [flyToRegion, onReady, onError]);
 
-  const handlePolygonHover = useCallback((polygon: any) => {
-    hoveredPolygonRef.current = polygon;
-  }, []);
+  const touchIds = useRef(new Set<number>());
+  const down = useRef<{ id: number; x: number; y: number; time: number } | null>(null);
 
-  const handlePointerDown = useCallback((e: React.PointerEvent) => {
-    if (e.pointerType === 'touch') {
-      activeTouchPointerIdsRef.current.add(e.pointerId);
+  function pick(target: Element, clientX: number, clientY: number) {
+    const rect = target.getBoundingClientRect();
+    return scene.current?.select(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      1 - ((clientY - rect.top) / rect.height) * 2,
+    );
+  }
 
-      // Treat any multi-touch gesture as navigation only so pinch zoom never triggers a selection.
-      if (activeTouchPointerIdsRef.current.size > 1) {
-        suppressTouchTapRef.current = true;
-        pointerDownPos.current = { x: 0, y: 0, time: 0 };
-        return;
-      }
-    }
+  function pointerDown(e: PointerEvent) {
+    hideLabel();
+    scene.current?.stopFlight();
+    if (e.pointerType === 'touch') touchIds.current.add(e.pointerId);
+    down.current =
+      touchIds.current.size > 1 || e.button !== 0
+        ? null
+        : { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp };
+  }
 
-    pointerDownPos.current = { x: e.clientX, y: e.clientY, time: Date.now() };
-  }, []);
+  function moved(start: { x: number; y: number }, e: PointerEvent) {
+    const threshold = e.pointerType === 'touch' ? 12 : 6;
+    return Math.hypot(e.clientX - start.x, e.clientY - start.y) >= threshold;
+  }
 
-  const releaseTouchPointer = useCallback((e: React.PointerEvent) => {
-    if (e.pointerType !== 'touch') return;
-
-    activeTouchPointerIdsRef.current.delete(e.pointerId);
-
-    if (activeTouchPointerIdsRef.current.size === 0) {
-      suppressTouchTapRef.current = false;
-    }
-  }, []);
-
-  const handlePointerUp = useCallback((e: React.PointerEvent) => {
-    const shouldSuppressTap = e.pointerType === 'touch' && suppressTouchTapRef.current;
-    releaseTouchPointer(e);
-
-    if (shouldSuppressTap) {
-      pointerDownPos.current = { x: 0, y: 0, time: 0 };
+  function pointerUp(e: PointerEvent) {
+    const start = down.current;
+    down.current = null;
+    touchIds.current.delete(e.pointerId);
+    if (
+      paused ||
+      !start ||
+      start.id !== e.pointerId ||
+      e.timeStamp - start.time >= 600 ||
+      moved(start, e)
+    )
       return;
-    }
+    const region = pick(e.currentTarget, e.clientX, e.clientY);
+    if (region) onRegionClick(region);
+  }
 
-    // If OrbitControls or something swallowed pointerdown, default to current event
-    const downTime = pointerDownPos.current.time || Date.now();
-    const downX = pointerDownPos.current.time ? pointerDownPos.current.x : e.clientX;
-    const downY = pointerDownPos.current.time ? pointerDownPos.current.y : e.clientY;
-
-    const dx = e.clientX - downX;
-    const dy = e.clientY - downY;
-    const distance = Math.sqrt(dx * dx + dy * dy);
-    const duration = Date.now() - downTime;
-
-    // Reset pointer down state
-    pointerDownPos.current = { x: 0, y: 0, time: 0 };
-
-    // Relaxed tolerance for jittery touches/clicks (distance < 20px, duration < 600ms)
-    if (distance < 20 && duration < 600) {
-      if (hoveredPolygonRef.current) {
-        onRegionClick(hoveredPolygonRef.current.properties.name_long);
-      } else {
-        // Fallback for fast touch devices where hover state might lag by 1 frame
-        setTimeout(() => {
-          if (hoveredPolygonRef.current) {
-            onRegionClick(hoveredPolygonRef.current.properties.name_long);
-          }
-        }, 50);
-      }
-    }
-  }, [onRegionClick, releaseTouchPointer]);
-
-  const handlePointerCancel = useCallback((e: React.PointerEvent) => {
-    releaseTouchPointer(e);
-    pointerDownPos.current = { x: 0, y: 0, time: 0 };
-  }, [releaseTouchPointer]);
-
-  const patchPolygonMaterials = useCallback(() => {
-    const scene = globeRef.current?.scene?.();
-    if (!scene) return;
-
-    scene.traverse((obj: any) => {
-      if (obj?.__globeObjType !== 'polygon') return;
-
-      const conicObj = obj.children?.[0];
-      const strokeObj = obj.children?.[1];
-      const conicMaterials = Array.isArray(conicObj?.material)
-        ? conicObj.material
-        : conicObj?.material
-          ? [conicObj.material]
-          : [];
-      const capMaterial = conicMaterials[conicMaterials.length - 1];
-
-      if (capMaterial) {
-        capMaterial.depthWrite = false;
-        capMaterial.side = 2;
-        capMaterial.polygonOffset = true;
-        capMaterial.polygonOffsetFactor = -1;
-        capMaterial.polygonOffsetUnits = -1;
-        capMaterial.needsUpdate = true;
-      }
-
-      if (strokeObj?.material) {
-        strokeObj.material.depthWrite = false;
-        strokeObj.material.needsUpdate = true;
-      }
-    });
-  }, []);
-
-  useEffect(() => {
-    let frameId = requestAnimationFrame(() => {
-      patchPolygonMaterials();
-    });
-
-    return () => {
-      cancelAnimationFrame(frameId);
-    };
-  }, [patchPolygonMaterials, geoJsonData, regionsFound, flyToRegion]);
-
-  const getCapColor = useCallback(
-    (d: any) => {
-      const name = d.properties.name_long;
-      if (flyToRegion && name === flyToRegion) return 'rgba(251, 191, 36, 0.85)';
-      if (regionsFoundSet.has(name)) return 'rgba(52, 211, 153, 0.85)';
-      return 'rgba(82, 96, 116, 0.6)';
-    },
-    [regionsFoundSet, flyToRegion]
-  );
-
-  const getSideColor = useCallback(
-    (d: any) => {
-      const name = d.properties.name_long;
-      if (regionsFoundSet.has(name)) return 'rgba(16, 185, 129, 0.6)';
-      return '';
-    },
-    [regionsFoundSet]
-  );
-
-  const getAltitude = useCallback(
-    (d: any) => {
-      const name = d.properties.name_long;
-      if (regionsFoundSet.has(name)) return 0.02;
-      if (ULTRA_PRECISION_CAP_COUNTRIES.has(name) || HIGH_PRECISION_CAP_COUNTRIES.has(name)) {
-        return 0.0025;
-      }
-      return 0.0015;
-    },
-    [regionsFoundSet]
-  );
-
-  // Only show label for already-found countries
-  const getLabel = useCallback(
-    (d: any) => {
-      const name = d.properties.name_long;
-      if (regionsFoundSet.has(name)) {
-        return `<span style="color: #34d399; font-family: Inter, sans-serif; font-size: 13px;">${name} ✓</span>`;
-      }
-      return '';
-    },
-    [regionsFoundSet]
-  );
-
-  const getStrokeColor = useCallback(() => 'rgba(148, 163, 184, 0.26)', []);
-  const getCapCurvatureResolution = useCallback((d: any) => {
-    const name = d.properties.name_long;
-    if (ULTRA_PRECISION_CAP_COUNTRIES.has(name)) return 1;
-    if (HIGH_PRECISION_CAP_COUNTRIES.has(name)) return 2;
-    return 5;
-  }, []);
-  const handleGlobeReady = useCallback(() => {
-    globeRef.current?.renderer()?.setPixelRatio(getTargetPixelRatio());
-    updateCameraClipping();
-    requestAnimationFrame(() => {
-      patchPolygonMaterials();
-    });
-    onReady?.();
-  }, [onReady, patchPolygonMaterials, updateCameraClipping]);
+  function pointerMove(e: PointerEvent) {
+    const start = down.current;
+    if (start && moved(start, e)) down.current = null;
+    hideLabel();
+    if (paused || e.buttons || e.pointerType !== 'mouse' || !regionsFound.length) return;
+    // Raycast only when the mouse rests, never on the drag path.
+    const { currentTarget, clientX, clientY } = e;
+    hoverTimer.current = window.setTimeout(() => {
+      const tooltip = label.current;
+      const name = pick(currentTarget, clientX, clientY);
+      if (!tooltip || !name || !regionsFound.includes(name)) return;
+      tooltip.hidden = false;
+      tooltip.textContent = name + ' ✓';
+      tooltip.style.transform = 'translate(' + (clientX + 12) + 'px,' + (clientY + 10) + 'px)';
+      hoverTimer.current = window.setTimeout(hideLabel, 1500);
+    }, 80);
+  }
 
   return (
     <div
-      style={{ width: '100%', height: '100%', position: 'relative', zIndex: 10 }}
-      onPointerDownCapture={handlePointerDown}
-      onPointerUpCapture={handlePointerUp}
-      onPointerCancelCapture={handlePointerCancel}
+      className="relative z-10 h-full w-full"
+      onPointerDownCapture={pointerDown}
+      onPointerMoveCapture={pointerMove}
+      onPointerUpCapture={pointerUp}
+      onWheelCapture={hideLabel}
+      onPointerLeave={hideLabel}
+      onPointerCancelCapture={(e) => {
+        down.current = null;
+        touchIds.current.delete(e.pointerId);
+      }}
     >
-      <GlobeGL
-        ref={globeRef}
-        globeImageUrl={blueTexture}
-        rendererConfig={{ antialias: false, alpha: true, powerPreference: 'high-performance' }}
-        animateIn={false}
-        width={dimensions.width}
-        height={dimensions.height}
-        backgroundColor="rgba(0,0,0,0)"
-        globeCurvatureResolution={4}
-        showAtmosphere={true}
-        atmosphereColor="#3b82f6"
-        atmosphereAltitude={0.2}
-        onGlobeReady={handleGlobeReady}
-        polygonsData={geoJsonData?.features}
-        polygonCapColor={getCapColor}
-        polygonSideColor={getSideColor}
-        polygonStrokeColor={getStrokeColor}
-        polygonAltitude={getAltitude}
-        polygonCapCurvatureResolution={getCapCurvatureResolution}
-        polygonLabel={getLabel}
-        onPolygonHover={handlePolygonHover}
-        onZoom={handleZoom}
-        polygonsTransitionDuration={0}
+      <canvas ref={canvas} className="block h-full w-full" aria-label="Interactive world globe" />
+      <div
+        hidden
+        ref={label}
+        className="pointer-events-none absolute left-0 top-0 rounded-lg bg-slate-900/90 px-3 py-1 text-sm text-white"
       />
     </div>
   );
-};
+}
 
 export default memo(Globe);

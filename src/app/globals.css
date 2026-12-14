@@ -136,13 +136,79 @@ body {
   }
 }
 
-/* Hide globe.gl default tooltip styling overrides */
-.scene-tooltip {
-  font-family: inherit !important;
-  background: rgba(15, 23, 42, 0.85) !important;
-  backdrop-filter: blur(12px) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  border-radius: 8px !important;
-  padding: 6px 12px !important;
-  pointer-events: none !important;
+.game-hud {
+  inset: max(var(--sat), 1rem) var(--sar) auto var(--sal);
+}
+
+.game-hud-panel {
+  overflow: hidden;
+}
+
+@media (min-width: 640px) {
+  .game-hud {
+    left: auto;
+    right: max(var(--sar), 1rem);
+    width: 20rem;
+  }
+}
+
+.game-notices {
+  bottom: calc(max(var(--sab), 1rem) + 4.25rem);
+  inset-inline: max(var(--sal), 1rem) max(var(--sar), 1rem);
+}
+
+/* Keep the centre available for orbit and pinch gestures on short screens. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .game-hud,
+  .game-notices {
+    width: clamp(9.5rem, calc(50vw - 34dvh - max(var(--sal), var(--sar), 0.75rem)), 17rem);
+  }
+
+  .game-hud {
+    inset: max(var(--sat), 0.75rem) max(var(--sar), 0.75rem) auto auto;
+  }
+
+  .game-hud-panel {
+    max-height: calc(100dvh - max(var(--sat), 0.75rem) - max(var(--sab), 1.5rem) - 3.5rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 1rem;
+  }
+
+  .game-prompt {
+    gap: 0.25rem;
+    padding-inline: 0.625rem;
+  }
+
+  .game-prompt .game-prompt-text {
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .game-prompt .game-country {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  .game-attempts {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.125rem;
+    padding-inline: 0.625rem;
+  }
+
+  .game-attempts button {
+    grid-area: 1 / 2 / 3 / 3;
+    padding-inline: 0.625rem;
+  }
+
+  .game-notices {
+    inset-inline: max(var(--sal), 0.75rem) auto;
+  }
+
+  .game-hint {
+    flex-direction: column;
+    gap: 0.25rem;
+    padding-inline: 0.75rem;
+  }
 }

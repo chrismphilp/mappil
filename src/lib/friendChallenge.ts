@@ -97,7 +97,7 @@ export async function createFriendChallenge(
 }
 
 export async function getFriendChallenge(id: string): Promise<FriendChallenge | null> {
-  const supabase = getSupabase();
+  const supabase = await getSupabase();
   const primaryResult = await supabase
     .from('friend_challenges')
     .select(FRIEND_CHALLENGE_SELECT)

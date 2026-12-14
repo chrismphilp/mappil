@@ -23,7 +23,12 @@ const LandingPageShell = ({ content }: LandingPageShellProps) => {
     document.documentElement.style.overflow = 'hidden';
     document.body.style.overflow = 'hidden';
 
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowAbout(false);
+    };
+    document.addEventListener('keydown', onKey);
     return () => {
+      document.removeEventListener('keydown', onKey);
       document.documentElement.style.overflow = previousHtmlOverflow;
       document.body.style.overflow = previousBodyOverflow;
     };
@@ -34,7 +39,7 @@ const LandingPageShell = ({ content }: LandingPageShellProps) => {
       id="top"
       className="relative min-h-screen overflow-x-hidden selection:bg-blue-500/30"
     >
-      <GameViewportClient {...content.gameProps} />
+      <GameViewportClient {...content.gameProps} paused={showAbout} />
 
       <div className="relative z-0 min-h-screen pointer-events-none">
         <div className="absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent" />
