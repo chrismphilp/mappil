@@ -164,7 +164,7 @@ const LeaderboardModal: FC<LeaderboardModalProps> = ({
     playerGap: null,
     totalPlayers: 0,
   });
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
   const [filterDifficulty, setFilterDifficulty] = useState<string>(difficulty);
   const [filterContinent, setFilterContinent] = useState<string>(continent);

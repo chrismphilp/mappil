@@ -6,7 +6,6 @@ import { ProfileContext, useProfileState } from '../../hooks/usePlayerProfile';
 import { buildFreePlayHref } from '../../lib/ruleset';
 import type { RecordRunResult } from '../../types/profile.types';
 import Modal from '../app/Modal';
-import LoadingOverlay from '../app/LoadingOverlay';
 import { useGameState } from '../../hooks/game/useGameState';
 import { ChallengeType, ContinentFilter, Difficulty, GameMode } from '../../types/game.types';
 import HUD from './HUD';
@@ -15,14 +14,13 @@ import FeedbackOverlay from './FeedbackOverlay';
 import SettingsButton from '../settings/SettingsButton';
 import SettingsPanel from '../settings/SettingsPanel';
 import LeaderboardButton from '../leaderboard/LeaderboardButton';
+import LeaderboardModal from '../leaderboard/LeaderboardModal';
 import QuitChallengeButton from './QuitChallengeButton';
 import ShootingStarsBackground from '../app/ShootingStarsBackground';
 import StarfieldBackground from '../app/StarfieldBackground';
 import ProfileButton from '../profile/ProfileButton';
+import ProfilePanel from '../profile/ProfilePanel';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
-
-const LeaderboardModal = lazy(() => import('../leaderboard/LeaderboardModal'));
-const ProfilePanel = lazy(() => import('../profile/ProfilePanel'));
 
 const loadGlobe = () => import('../globe/Globe');
 export const preloadGlobe = () => loadGlobe();
@@ -241,7 +239,7 @@ const GameContent: FC<GameContentProps> = ({
             </div>
             {practice && !state.gameOver && (
               <button
-                className="fixed bottom-[max(var(--sab),1rem)] left-[max(var(--sal),1rem)] z-30 rounded-full bg-slate-800 px-4 py-3"
+                className="game-practice-exit fixed bottom-[max(var(--sab),1rem)] left-[max(var(--sal),1rem)] z-30 rounded-full bg-slate-800 px-4 py-3"
                 onClick={returnToFreePlay}
               >
                 Exit practice
@@ -306,25 +304,21 @@ const GameContent: FC<GameContentProps> = ({
         )}
         {leaderboardOpen && (
           <Modal label="Leaderboard" onClose={() => setLeaderboardOpen(false)}>
-            <Suspense fallback={<LoadingOverlay label="Opening leaderboard" />}>
-              <LeaderboardModal
-                open
-                onClose={() => setLeaderboardOpen(false)}
-                difficulty={state.difficulty}
-                continent={state.continent}
-                gameMode={state.gameMode}
-                challengeId={state.challengeId}
-                challengeType={state.challengeType}
-                isDailyChallenge={state.isDailyChallenge}
-              />
-            </Suspense>
+            <LeaderboardModal
+              open
+              onClose={() => setLeaderboardOpen(false)}
+              difficulty={state.difficulty}
+              continent={state.continent}
+              gameMode={state.gameMode}
+              challengeId={state.challengeId}
+              challengeType={state.challengeType}
+              isDailyChallenge={state.isDailyChallenge}
+            />
           </Modal>
         )}
         {profileOpen && (
           <Modal label="Player profile" onClose={() => setProfileOpen(false)}>
-            <Suspense fallback={<LoadingOverlay label="Opening profile" />}>
-              <ProfilePanel open onClose={() => setProfileOpen(false)} />
-            </Suspense>
+            <ProfilePanel open onClose={() => setProfileOpen(false)} />
           </Modal>
         )}
       </div>

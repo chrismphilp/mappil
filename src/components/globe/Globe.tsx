@@ -14,6 +14,7 @@ import { useReducedMotion } from 'framer-motion';
 import { getGeoJsonData } from '../../data/maps';
 import type { FeedbackState } from '../../types/game.types';
 import { getAnswerView } from './answerView';
+import { positionRegionLabel } from './positionRegionLabel';
 import { createRegionLayer } from './regionLayer';
 
 interface GlobeProps {
@@ -62,7 +63,7 @@ function Globe({
     window.clearTimeout(hoverTimer.current);
     if (label.current) label.current.hidden = true;
   }, []);
-  useEffect(() => hideLabel, [hideLabel, regionsFound, paused]);
+  useEffect(() => hideLabel, [hideLabel, regionsFound, paused, dimensions]);
 
   const updateCameraClipping = useCallback(() => {
     const globe = globeRef.current;
@@ -281,11 +282,10 @@ function Globe({
       const tooltip = label.current;
       const name = pick(currentTarget, clientX, clientY);
       if (!tooltip || !name || !regionsFound.includes(name)) return;
-      tooltip.hidden = false;
       let suffix = ' ✓';
       if (skippedRegions.includes(name)) suffix = ' · Skipped';
       tooltip.textContent = name + suffix;
-      tooltip.style.transform = 'translate(' + (clientX + 12) + 'px,' + (clientY + 10) + 'px)';
+      positionRegionLabel(tooltip, clientX, clientY);
       hoverTimer.current = window.setTimeout(hideLabel, 1500);
     }, 80);
   }
@@ -322,7 +322,8 @@ function Globe({
       <div
         hidden
         ref={label}
-        className="pointer-events-none absolute left-0 top-0 rounded-lg bg-slate-900/90 px-3 py-1 text-sm text-white"
+        role="tooltip"
+        className="pointer-events-none absolute left-0 top-0 w-max max-w-[calc(100%-1rem)] rounded-lg bg-slate-900/90 px-3 py-1 text-sm text-white"
       />
     </div>
   );

@@ -26,6 +26,17 @@ const desktopSizes = [
 ];
 const country = 'Democratic Republic of the Congo';
 
+async function limitPrompts(page, countries) {
+  // Keep the real geography and control only the pool of quiz questions.
+  await page.route('**/data/world.optimized.geo.json*', async (route) => {
+    const map = await (await route.fetch()).json();
+    for (const { properties } of map.features) {
+      if (!countries.includes(properties.name_long)) properties.pop_est = 0;
+    }
+    await route.fulfill({ json: map });
+  });
+}
+
 async function checkDisplays(browser, url, { sizes, touch, deviceScaleFactor, label }) {
   const page = await browser.newPage({
     viewport: { width: sizes[0][0], height: sizes[0][1] },
@@ -48,14 +59,7 @@ async function checkDisplays(browser, url, { sizes, touch, deviceScaleFactor, la
   });
   // Never contact a configured leaderboard while exercising its dialog.
   await page.route('**/rest/v1/**', (route) => route.fulfill({ json: [] }));
-  // Keep the real geography but force a long prompt and a one-question run.
-  await page.route('**/data/world.optimized.geo.json*', async (route) => {
-    const map = await (await route.fetch()).json();
-    for (const { properties } of map.features) {
-      if (properties.name_long !== country) properties.pop_est = 0;
-    }
-    await route.fulfill({ json: map });
-  });
+  await limitPrompts(page, [country]);
   await page.goto(url);
   const button = (name) => page.getByRole('button', { name, exact: typeof name === 'string' });
   const press = (name) => {
@@ -156,20 +160,22 @@ async function checkDisplays(browser, url, { sizes, touch, deviceScaleFactor, la
     }
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
     assert.ok(await initialCanvas.evaluate((c) => c.isConnected), 'Settings remounted the globe');
-  } finally {
-    await page.context().setOffline(false);
-  }
 
-  if (touch) {
     for (const [open, close] of [
       ['Profile', 'Close profile'],
       ['Leaderboard', 'Close leaderboard'],
     ]) {
       await press(open);
-      await resize(1024, 768);
-      await page.getByRole('dialog').getByRole('button', { name: close, exact: true }).tap();
-      await resize(768, 1024);
+      if (touch) await resize(1024, 768);
+      await press(close);
+      if (touch) await resize(768, 1024);
+      assert.ok(await initialCanvas.evaluate((c) => c.isConnected), open + ' remounted the globe');
     }
+  } finally {
+    await page.context().setOffline(false);
+  }
+
+  if (touch) {
     await resize(320, 568);
   } else {
     // Exercise the optional celebration with its script unavailable.
@@ -213,6 +219,36 @@ async function checkDisplays(browser, url, { sizes, touch, deviceScaleFactor, la
   await page.close();
 }
 
+async function checkZoomedLabels(browser, url) {
+  const width = 1120;
+  const height = 740;
+  const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
+  page.setDefaultTimeout(8000);
+  // Skipping either country centres the camera well inside its borders.
+  await limitPrompts(page, ['Algeria', 'Egypt']);
+  await page.goto(url);
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
+  await page.getByText('1 / 2 cleared').waitFor();
+  await page.mouse.move(width / 2, height / 2);
+  await page.mouse.wheel(0, -6000);
+
+  const prompt = await page.locator('.game-hud-panel').boundingBox();
+  const label = page.getByRole('tooltip').filter({ hasText: 'Skipped' });
+  for (const [x, y] of [[width - 4, height - 4], [prompt.x - 4, prompt.y + 40]]) {
+    await page.mouse.move(x, y);
+    await label.waitFor();
+    const box = await label.boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= width, 'country label clipped horizontally');
+    assert.ok(box.y >= 0 && box.y + box.height <= height, 'country label clipped vertically');
+    assert.ok(
+      box.x + box.width <= prompt.x || box.y >= prompt.y + prompt.height,
+      'country label behind prompt',
+    );
+  }
+  await page.close();
+  console.log('Zoomed country labels cleared the screen edges and prompt');
+}
+
 async function launchBrowser() {
   if (process.argv.includes('--webkit')) return webkit.launch();
   return chromium.launch({ channel: 'chromium' });
@@ -228,6 +264,7 @@ try {
   await checkDisplays(browser, server.url, {
     label: 'Desktop', sizes: desktopSizes, touch: false, deviceScaleFactor: 1,
   });
+  await checkZoomedLabels(browser, server.url);
 } finally {
   await browser.close();
   server.close();
