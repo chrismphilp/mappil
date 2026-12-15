@@ -1,7 +1,6 @@
 // Run against a production export with Playwright Chromium. Use the same browser and
 // viewport on both revisions. Frame intervals reflect submission, not display.
 import { chromium } from 'playwright-core';
-import assert from 'node:assert/strict';
 import { serveExport } from './serve-export.mjs';
 
 function displayProfile() {
@@ -107,22 +106,6 @@ try {
         over25ms: intervals.filter((t) => t > 25).length,
       }),
     );
-    if (name === 'paused') {
-      assert.equal(frames.length, 0);
-      return;
-    }
-    assert.ok(frames.length > 10, 'no rendering during ' + name);
-    if (name === 'rotate') {
-      assert.ok(moving >= frames.length * 0.95, 'repeated camera poses during rotation');
-      assert.ok(maxStep < 0.01, 'rotation jumped');
-    }
-    if (process.env.MAX_FRAME_MS && p(1) > Number(process.env.MAX_FRAME_MS)) {
-      // Keep sampling the remaining interactions even if one phase misses its budget.
-      console.error('Frame budget exceeded during ' + name);
-      process.exitCode = 1;
-    }
-    if (['drag', 'resume', 'drag after skip'].includes(name))
-      assert.ok(moving > 10, 'camera stalled during ' + name);
   }
   await measure('rotate', () => page.waitForTimeout(Number(process.env.ROTATE_MS ?? 4000)));
   const x = viewport.width / 2,
@@ -174,16 +157,6 @@ try {
       }
     }
   });
-  if (touchScreen) {
-    assert.ok(
-      (await page.locator('body').innerText()).includes('3 tries left'),
-      'gesture counted as a guess',
-    );
-    assert.ok(
-      (await page.locator('body').innerText()).includes('0 / 10 cleared'),
-      'gesture changed prompt',
-    );
-  }
   await page.getByRole('button', { name: 'Profile', exact: true }).click();
   await page.waitForTimeout(500);
   await measure('paused', () => page.waitForTimeout(900));

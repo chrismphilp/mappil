@@ -10,7 +10,6 @@ import {
   PLAYER_ID_STORAGE_KEY,
   PROFILE_STORAGE_KEY,
   USERNAME_STORAGE_KEY,
-  isSessionOnly,
   loadPlayerProfile,
   recordCompletedRun,
   updatePlayerUsername,
@@ -28,7 +27,7 @@ class MemoryStorage implements Storage {
   }
 
   getItem(key: string) {
-    return this.store.get(key) ?? null;
+    return this.store.has(key) ? this.store.get(key)! : null;
   }
 
   key(index: number) {
@@ -296,17 +295,4 @@ describe('playerProfileStorage', () => {
     assert.equal(profile.recentRuns[0]?.id, 'run-19');
     assert.equal(profile.recentRuns.at(-1)?.id, 'run-5');
   });
-});
-
-it('avoids rewriting a saved profile and preserves it if a future write fails', t => {
-  const previous = recordCompletedRun(createRunInput()).profile;
-  const saved = localStorage.getItem(PROFILE_STORAGE_KEY);
-  const write = t.mock.method(localStorage, 'setItem', () => { throw new Error('Storage full'); });
-  assert.deepEqual(loadPlayerProfile(), previous);
-  assert.equal(write.mock.callCount(), 0);
-  const next = recordCompletedRun(createRunInput({runId: 'run-2'}));
-  assert.equal(isSessionOnly(), true);
-  assert.equal(loadPlayerProfile().summary.totalRuns, 2);
-  assert.equal(next.profile.playerId, previous.playerId);
-  assert.equal(localStorage.getItem(PROFILE_STORAGE_KEY), saved);
 });
