@@ -42,10 +42,12 @@ try {
       draws = 0;
     const matrix = gl.uniformMatrix4fv;
     gl.uniformMatrix4fv = function (location, transpose, value) {
-      if (orientation === undefined && locations.has(location)) orientation = value[0];
+      // The unscaled ocean draws first. Three.js reuses its last matrix when
+      // the camera is stationary, so keep that reading until the next upload.
+      if (draws === 0 && locations.has(location)) orientation = value[0];
       return matrix.apply(this, arguments);
     };
-    for (const method of ['drawElements', 'drawArrays']) {
+    for (const method of ['drawElements', 'drawArrays', 'drawElementsInstanced']) {
       const draw = gl[method];
       gl[method] = function () {
         draws++;
@@ -55,7 +57,6 @@ try {
     window.globeFrames = [];
     function sample(time) {
       if (draws) window.globeFrames.push({ time, draws, orientation });
-      orientation = undefined;
       draws = 0;
       requestAnimationFrame(sample);
     }
@@ -65,16 +66,16 @@ try {
   await page.goto(server.url + '/?daily=true');
   await page.waitForSelector('.starfield-background__nebula', { state: 'attached' });
   await page.waitForTimeout(650);
-  console.log(
-    browser.version(),
-    viewport,
-    await page.evaluate(() => {
-      const gl = Array.from(document.querySelectorAll('canvas'))
-        .map((c) => c.getContext('webgl2'))
-        .find(Boolean);
-      const debug = gl.getExtension('WEBGL_debug_renderer_info');
-      return debug && gl.getParameter(debug.UNMASKED_RENDERER_WEBGL);
-    }),
+  const adapter = await page.evaluate(() => {
+    const gl = Array.from(document.querySelectorAll('canvas'))
+      .map((c) => c.getContext('webgl2'))
+      .find(Boolean);
+    const debug = gl.getExtension('WEBGL_debug_renderer_info');
+    return debug && gl.getParameter(debug.UNMASKED_RENDERER_WEBGL);
+  });
+  console.log(browser.version(), viewport, adapter);
+  const software = /swiftshader|llvmpipe|softpipe|software rasterizer|basic render driver/i.test(
+    adapter || '',
   );
   const target = (await page.locator('body').innerText()).split('\n').slice(0, 5);
   console.log('Initial prompt', target);
@@ -107,7 +108,9 @@ try {
       }),
     );
   }
-  await measure('rotate', () => page.waitForTimeout(Number(process.env.ROTATE_MS ?? 4000)));
+  let initialPhase = 'rotate';
+  if (software) initialPhase = 'idle';
+  await measure(initialPhase, () => page.waitForTimeout(Number(process.env.ROTATE_MS ?? 4000)));
   const x = viewport.width / 2,
     y = viewport.height / 2;
   const cdp = touchScreen && (await page.context().newCDPSession(page));
@@ -162,7 +165,8 @@ try {
   await measure('paused', () => page.waitForTimeout(900));
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
-  await measure('resume', () => page.waitForTimeout(1800));
+  if (software) await drag('resume', 1800);
+  else await measure('resume', () => page.waitForTimeout(1800));
   await measure('skip', async () => {
     const skip = page.getByRole('button', { name: 'Skip', exact: true });
     if (touchScreen) await skip.tap();

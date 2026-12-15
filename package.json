@@ -13,19 +13,23 @@
     "test": "tsx --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit --incremental false",
     "optimize:geojson": "node scripts/simplify-world-geojson.js",
-    "bench:globe": "node scripts/benchmark-globe.mjs out"
+    "prepare:globe": "node scripts/build-globe.mjs",
+    "prebuild": "npm run prepare:globe",
+    "predev": "npm run prepare:globe",
+    "pretest": "npm run prepare:globe",
+    "prestart": "npm run prepare:globe",
+    "bench:globe": "node scripts/benchmark-globe.mjs out",
+    "test:lighthouse": "npx --yes --package=lighthouse@13.8.0 -- node scripts/check-lighthouse.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",
     "canvas-confetti": "^1.9.4",
     "framer-motion": "^14.6.0",
+    "meshoptimizer": "^1.0.1",
     "next": "^16.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-globe.gl": "^2.38.0",
-    "three": "^0.186.1",
-    "three-conic-polygon-geometry": "^2.1.2",
-    "three-geojson-geometry": "^2.1.1"
+    "three": "^0.186.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",
@@ -43,6 +47,8 @@
     "postcss": "^8.5.31",
     "simplify-js": "^1.2.4",
     "tailwindcss": "^4.3.3",
+    "three-conic-polygon-geometry": "^2.1.2",
+    "three-geojson-geometry": "^2.1.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "yaml": "^2.9.1"

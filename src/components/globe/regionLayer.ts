@@ -1,5 +1,6 @@
 import {
   BufferAttribute,
+  BufferGeometry,
   Camera,
   Color,
   DoubleSide,
@@ -13,111 +14,50 @@ import {
   Vector2,
   Vector3,
 } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import ConicPolygonGeometry from 'three-conic-polygon-geometry';
-import GeoJsonGeometry from 'three-geojson-geometry';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import type { WorldMap } from '../../data/maps';
-
-const HIGH_PRECISION_CAP_COUNTRIES = new Set([
-  'Algeria',
-  'Angola',
-  'Brazil',
-  'Canada',
-  'Chad',
-  'Democratic Republic of the Congo',
-  'Djibouti',
-  'Egypt',
-  'Eritrea',
-  'Ethiopia',
-  'India',
-  'Kazakhstan',
-  'Mali',
-  'Mongolia',
-  'Niger',
-  'Norway',
-  'Oman',
-  'Paraguay',
-  'Russian Federation',
-  'Saudi Arabia',
-  'Sudan',
-  'United States',
-  'Uruguay',
-  'Uzbekistan',
-  'Yemen',
-]);
-const ULTRA_PRECISION_CAP_COUNTRIES = new Set([
-  'Argentina',
-  'Antarctica',
-  'Australia',
-  'Bolivia',
-  'Chile',
-  'China',
-  'Greenland',
-  'Libya',
-  'Somalia',
-]);
+import { createSmallRegionMarkers } from './smallRegionMarkers';
 
 const land = new Color('#526074');
 const found = new Color('#34d399');
 const skipped = new Color('#fbbf24');
 
-// The flat GeoJSON closes some polygons at ±180°. On a sphere those
-// edges coincide and would draw a false border through the South Pole.
-function borderPaths(ring: number[][]): number[][][] {
-  let start = 0;
-  const paths: number[][][] = [];
-  for (let i = 1; i < ring.length; i++) {
-    if (Math.abs(ring[i - 1][0]) !== 180 || Math.abs(ring[i][0]) !== 180) continue;
-    if (i - start > 1) paths.push(ring.slice(start, i));
-    start = i;
+function createOutlines(positions: Float32Array, software: boolean) {
+  const style = { color: '#102036', transparent: true, depthWrite: false };
+  // Reuse the native line shader on CPU renderers to avoid a stall on the first answer.
+  if (software) {
+    const geometry = new BufferGeometry().setAttribute(
+      'position',
+      new BufferAttribute(positions, 3),
+    );
+    return new LineSegments(geometry, new LineBasicMaterial({ ...style, opacity: 0.9 }));
   }
-  if (ring.length - start < 2) return paths;
-  if (!start) return [ring];
-  paths.push(ring.slice(start));
-  return paths;
+  return new LineSegments2(
+    new LineSegmentsGeometry().setPositions(positions),
+    new LineMaterial({ ...style, linewidth: 1.6, opacity: 0.75 }),
+  );
 }
 
-function capResolution(name: string) {
-  if (ULTRA_PRECISION_CAP_COUNTRIES.has(name)) return 1;
-  if (HIGH_PRECISION_CAP_COUNTRIES.has(name)) return 2;
-  return 5;
-}
-
-function polygonParts(geometry: WorldMap['features'][number]['geometry']) {
-  if (geometry.type === 'Polygon') return [geometry.coordinates];
-  return geometry.coordinates;
-}
-
-// Triangulate once. The same indexed mesh handles drawing and hit testing.
-// Adjacent vertex ranges let us recolour a country without rebuilding the map.
-export function createRegionLayer(map: WorldMap, radius: number) {
-  const caps: ConicPolygonGeometry[] = [];
-  const borders: GeoJsonGeometry[] = [];
-  // Use a consistent height on shared edges to prevent shifting seams during rotation.
-  const surfaceRadius = radius * 1.0025;
-  let vertexCount = 0;
-  const regions = map.features.map(({ geometry, properties }) => {
-    const name = properties.name_long;
-    const resolution = capResolution(name);
-    const start = vertexCount;
-    for (const coords of polygonParts(geometry)) {
-      const cap = new ConicPolygonGeometry(coords, 0, surfaceRadius, false, true, false, resolution);
-      vertexCount += cap.getAttribute('position').count;
-      caps.push(cap);
-      borders.push(
-        new GeoJsonGeometry(
-          { type: 'MultiLineString', coordinates: coords.flatMap(borderPaths) },
-          surfaceRadius,
-          resolution,
-        ),
-      );
-    }
-    return { name, start, end: vertexCount, colour: null as Color | null };
-  });
-
-  const surface = mergeGeometries(caps);
-  const lines = mergeGeometries(borders);
-  for (const geometry of [...caps, ...borders]) geometry.dispose();
+// Share a single position buffer for drawing, borders and picking. Keep land
+// at the same height after a guess so borders never shift during rotation.
+export function createRegionLayer(map: WorldMap, radius: number, software: boolean) {
+  const positions = new BufferAttribute(map.positions, 3);
+  const surface = new BufferGeometry().setAttribute('position', positions);
+  const lines = new BufferGeometry().setAttribute('position', positions);
+  surface.setIndex(new BufferAttribute(map.triangles, 1));
+  lines.setIndex(new BufferAttribute(map.lines, 1));
+  const vertexCount = positions.count;
+  const regions = map.regions.map(({ name_long: name, end, borderEnd, focus }, index) => ({
+    name,
+    focus,
+    end,
+    start: map.regions[index - 1]?.end ?? 0,
+    borderStart: map.regions[index - 1]?.borderEnd ?? 0,
+    borderEnd,
+    colour: null as Color | null,
+  }));
   const colours = new BufferAttribute(new Float32Array(vertexCount * 4), 4);
   surface.setAttribute('color', colours);
   const material = new MeshBasicMaterial({
@@ -141,12 +81,23 @@ export function createRegionLayer(map: WorldMap, radius: number) {
     }),
   );
   strokes.renderOrder = 1;
-  const group = new Group().add(mesh, strokes);
+  // Batch the highlighted land borders into one draw call.
+  const borderPositions = new Float32Array(regions[regions.length - 1].borderEnd * 3);
+  const borderPoints = new BufferAttribute(borderPositions, 3);
+  const outlines = createOutlines(borderPositions, software);
+  outlines.visible = false;
+  outlines.frustumCulled = false;
+  outlines.renderOrder = 2;
+  const surfaceRadius = radius * 1.0025;
+  const markers = createSmallRegionMarkers(regions, land, surfaceRadius);
+  const group = new Group().add(mesh, strokes, outlines, markers.dots);
+  group.scale.setScalar(surfaceRadius);
+  group.updateMatrixWorld();
   const raycaster = new Raycaster();
   const earth = new Sphere(new Vector3(), radius);
   const point = new Vector3();
 
-  function select(camera: Camera, x: number, y: number) {
+  function pickLand(camera: Camera, x: number, y: number) {
     raycaster.setFromCamera(new Vector2(x, y), camera);
     // Do not select a country through the ocean on the back of the globe.
     const nearest = raycaster.ray.intersectSphere(earth, point);
@@ -155,6 +106,28 @@ export function createRegionLayer(map: WorldMap, radius: number) {
     const vertex = raycaster.intersectObject(mesh, false)[0]?.face?.a;
     if (vertex === undefined) return;
     return regions.find((r) => vertex >= r.start && vertex < r.end)?.name;
+  }
+
+  function select(camera: Camera, x: number, y: number) {
+    return markers.select(x, y, pickLand(camera, x, y));
+  }
+
+  function updateBorders() {
+    let count = 0;
+    for (const region of regions) {
+      if (region.colour === land) continue;
+      for (let i = region.borderStart; i < region.borderEnd; i++) {
+        borderPoints.copyAt(count++, positions, map.lines[i]);
+      }
+    }
+    outlines.visible = count > 0;
+    if (outlines instanceof LineSegments2) {
+      outlines.geometry.instanceCount = count / 2;
+      outlines.geometry.attributes.instanceStart.needsUpdate = true;
+      return;
+    }
+    outlines.geometry.setDrawRange(0, count);
+    outlines.geometry.attributes.position.needsUpdate = true;
   }
 
   function update(completed: string[], misses: string[]) {
@@ -174,6 +147,7 @@ export function createRegionLayer(map: WorldMap, radius: number) {
       colours.addUpdateRange(region.start * 4, (region.end - region.start) * 4);
       colours.needsUpdate = true;
     }
+    updateBorders();
   }
 
   function dispose() {
@@ -182,6 +156,9 @@ export function createRegionLayer(map: WorldMap, radius: number) {
     lines.dispose();
     material.dispose();
     strokes.material.dispose();
+    outlines.geometry.dispose();
+    outlines.material.dispose();
+    markers.dispose();
   }
-  return { group, select, update, dispose };
+  return { group, select, update, projectMarkers: markers.project, dispose };
 }

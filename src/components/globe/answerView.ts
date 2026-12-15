@@ -18,8 +18,7 @@ export function getAnswerView(
   if (feedback.outcome === 'correct' && start.altitude >= 1) return null;
   if (feedback.outcome === 'correct') return { ...start, altitude: 1 };
 
-  const focus = map.features.find((f) => f.properties.name_long === feedback.skippedRegion)
-    ?.properties.focus;
+  const focus = map.regions.find((region) => region.name_long === feedback.skippedRegion)?.focus;
   if (!focus) return null;
   // Fit the larger projected dimension and leave room for neighbouring countries.
   // Altitudes are measured in globe radii above the surface.

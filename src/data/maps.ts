@@ -1,75 +1,98 @@
+import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { Difficulty, ContinentFilter } from '../types/game.types';
-import type { FeatureCollection, MultiPolygon, Polygon } from 'geojson';
 
-interface RegionProperties {
+export interface Region {
   name_long: string;
   continent: string;
   pop_est: number;
   focus: { lat: number; lng: number; width: number; height: number };
-}
-export type WorldMap = FeatureCollection<Polygon | MultiPolygon, RegionProperties>;
-
-let geoJsonData: WorldMap | null = null;
-export type GeoJsonLoadStage = 'loading' | 'parsing' | 'ready';
-export interface GeoJsonLoadState {
-  stage: GeoJsonLoadStage;
-  fraction?: number;
+  end: number;
+  borderEnd: number;
 }
 
-type ReportProgress = (state: GeoJsonLoadState) => void;
+interface Stream {
+  count: number;
+  data: string;
+}
 
-async function readMapResponse(response: Response, report?: ReportProgress) {
-  const total = Number(response.headers.get('Content-Length'));
-  // A compressed Content-Length cannot be compared to decoded stream bytes.
-  const compressed = response.headers.get('Content-Encoding');
-  if (!response.body || compressed || !Number.isFinite(total) || total <= 0) {
-    return response.text();
+interface PackedMap {
+  regions: Region[];
+  positions: Stream;
+  triangles: Stream;
+  lines: Stream;
+}
+
+export interface WorldMap {
+  regions: Region[];
+  positions: Float32Array;
+  triangles: Uint32Array;
+  lines: Uint32Array;
+}
+
+let world: WorldMap | undefined;
+
+function decode(stream: Stream, mode: 'ATTRIBUTES' | 'TRIANGLES' | 'INDICES', stride: number) {
+  if (!Number.isSafeInteger(stream.count) || stream.count <= 0 || stream.count > 2_000_000) {
+    throw new Error('Invalid map buffer size');
+  }
+  const binary = atob(stream.data);
+  const source = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) source[i] = binary.charCodeAt(i);
+  const bytes = new Uint8Array(stream.count * stride);
+  MeshoptDecoder.decodeGltfBuffer(bytes, stream.count, stride, source, mode);
+  return bytes.buffer;
+}
+
+function validRegion(region: Region, index: number, regions: Region[]) {
+  if (!region?.name_long || !region.continent || !region.focus) return false;
+  if (!Number.isInteger(region.borderEnd) || region.borderEnd % 2 !== 0) return false;
+  if (region.borderEnd < (regions[index - 1]?.borderEnd ?? 0)) return false;
+  const { lat, lng, width, height } = region.focus;
+  return [region.pop_est, lat, lng, width, height].every(Number.isFinite);
+}
+
+export async function loadMap(signal?: AbortSignal): Promise<WorldMap> {
+  if (world) return world;
+  // Match the request mode and credentials of the same-origin preload.
+  // WebKit otherwise downloads the entire map a second time.
+  const response = await fetch('/data/globe-v1.json', {
+    signal,
+    mode: 'no-cors',
+    credentials: 'include',
+  });
+  if (!response.ok) throw new Error('Map unavailable');
+  const [map]: [PackedMap, void] = await Promise.all([response.json(), MeshoptDecoder.ready]);
+  signal?.throwIfAborted();
+  if (
+    !Array.isArray(map?.regions) ||
+    !map.regions.length ||
+    !map.regions.every(validRegion) ||
+    map.regions.at(-1)?.end !== map.positions?.count ||
+    map.regions[map.regions.length - 1].borderEnd > map.lines.count
+  ) {
+    throw new Error('Invalid map');
   }
 
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let received = 0;
-  let text = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return text + decoder.decode();
-    text += decoder.decode(value, { stream: true });
-    received += value.length;
-    report?.({ stage: 'loading', fraction: received / total });
+  // Unpack normalised XYZ coordinates. The fourth component is alignment padding.
+  const packed = new Int16Array(decode(map.positions, 'ATTRIBUTES', 8));
+  const positions = new Float32Array(map.positions.count * 3);
+  for (let i = 0, j = 0; i < packed.length; i += 4) {
+    positions[j++] = packed[i] / 32767;
+    positions[j++] = packed[i + 1] / 32767;
+    positions[j++] = packed[i + 2] / 32767;
   }
+  world = {
+    regions: map.regions,
+    positions,
+    triangles: new Uint32Array(decode(map.triangles, 'TRIANGLES', 4)),
+    lines: new Uint32Array(decode(map.lines, 'INDICES', 4)),
+  };
+  return world;
 }
 
-function validRegion({ properties, geometry }: WorldMap['features'][number]) {
-  if (!properties?.name_long || !properties.continent || !properties.focus) return false;
-  if (geometry?.type !== 'Polygon' && geometry?.type !== 'MultiPolygon') return false;
-  const { lat, lng, width, height } = properties.focus;
-  if (!geometry.coordinates?.length) return false;
-  return [properties.pop_est, lat, lng, width, height].every(Number.isFinite);
-}
-
-async function fetchMap(report?: ReportProgress, signal?: AbortSignal): Promise<WorldMap> {
-  report?.({ stage: 'loading' });
-  const response = await fetch('/data/world.optimized.geo.json?v=2', { signal });
-  if (!response.ok) throw new Error('Region data unavailable');
-
-  const text = await readMapResponse(response, report);
-  report?.({ stage: 'parsing' });
-  const map: WorldMap = JSON.parse(text);
-  if (!Array.isArray(map?.features) || !map.features.length || !map.features.every(validRegion)) {
-    throw new Error('Invalid region data');
-  }
-  return map;
-}
-
-export async function loadGeoJson(report?: ReportProgress, signal?: AbortSignal): Promise<WorldMap> {
-  geoJsonData ??= await fetchMap(report, signal);
-  report?.({ stage: 'ready', fraction: 1 });
-  return geoJsonData;
-}
-
-export function getGeoJsonData(): WorldMap {
-  if (!geoJsonData) throw new Error('Region data is not loaded');
-  return geoJsonData;
+export function getMap() {
+  if (!world) throw new Error('Map is not ready');
+  return world;
 }
 
 const POPULATION_THRESHOLDS: Record<Difficulty, number> = {
@@ -91,19 +114,18 @@ export function getFilteredRegions(
   continent?: ContinentFilter,
   legacy = false,
 ): string[] {
-  const features = getGeoJsonData().features.filter(
-    ({ properties }) =>
-      !continent || continent === ContinentFilter.WORLD || properties.continent === continent,
+  const regions = getMap().regions.filter(
+    (region) => !continent || continent === ContinentFilter.WORLD || region.continent === continent,
   );
-  const names = features.map((f) => f.properties.name_long);
+  const names = regions.map((region) => region.name_long);
   if (!legacy && continent === ContinentFilter.OCEANIA && difficulty !== Difficulty.HARD) {
     const pool = OCEANIA_POOLS[difficulty];
     return names.filter((name) => pool.includes(name));
   }
 
-  const filtered = features
-    .filter((f) => f.properties.pop_est > POPULATION_THRESHOLDS[difficulty])
-    .map((f) => f.properties.name_long);
+  const filtered = regions
+    .filter((f) => f.pop_est > POPULATION_THRESHOLDS[difficulty])
+    .map((f) => f.name_long);
   if (filtered.length < 2 && continent && continent !== ContinentFilter.WORLD) return names;
   return filtered;
 }

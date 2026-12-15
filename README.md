@@ -42,3 +42,44 @@ and Firefox 128+; see the [Tailwind upgrade guide](https://tailwindcss.com/docs/
 | World Countries | All 230 Countries from across the globe |
 | US States | States of the United States of America |
 | UK Administrative Regions | The administrative regions of the UK |
+
+## Globe build and performance checks
+
+Use `npm run dev` or `npm run build` to generate the globe before Next.js starts. The build triangulates `public/data/world.optimized.geo.json` and checks shared points in `public/data/world.geo.json` to distinguish land borders from coastlines. It stores the geometry, camera targets and country metadata in `public/data/globe-v1.json`. Keep the source feature order stable because it determines seeded challenges. Run `npm run prepare:globe` after editing the source during development.
+
+Use Node 24 for the Lighthouse checks. From a clean checkout, run the following commands.
+
+```sh
+npm ci
+npm test
+npm run typecheck
+npm run build
+npx playwright-core install chromium
+npm run test:lighthouse
+```
+
+The Lighthouse workflow reuses one browser process and runs three cold navigations per device profile on the homepage, `/play/` and `/world-map-quiz/`. Lighthouse resets storage between navigations. The server uses gzip compression and the audit checks that each navigation transfers the map. Each report must contain the `mappil-globe-ready` performance mark from the first WebGL render. The raw reports are available under `.lighthouse/` and in the workflow artifacts.
+
+| Regression check | Mobile | Desktop |
+| --- | ---: | ---: |
+| Minimum median Performance score | 85 | 90 |
+| Maximum median Total Blocking Time | 600 ms | 300 ms |
+| Minimum Accessibility, Best Practices and SEO score per run | 95 | 95 |
+| Maximum transferred bytes per run | 1,000,000 | 1,000,000 |
+| Maximum map transfer per run | 430,000 | 430,000 |
+
+### Rotation and input
+
+Use a hardware-accelerated Chromium browser for frame measurements. The benchmark reports WebGL frame intervals, distinct camera poses and the largest change in orientation during rotation, drag, zoom, pause, resume and skip. Touch profiles use drag and pinch gestures.
+
+```sh
+npm run bench:globe
+npm run bench:globe -- --mobile
+npm run bench:globe -- --mobile --landscape
+npm run bench:globe -- --tablet
+npm run bench:globe -- --tablet --landscape
+```
+
+On CPU-only WebGL renderers such as SwiftShader, the globe stays still until the player interacts. Dragging, zooming, answer highlights and camera flights still render. Run `SOFTWARE=1 npm run bench:globe -- --mobile` to exercise this path in the Chromium headless shell. With reduced motion enabled, the globe also rests between interactions and moves directly to a skipped country.
+
+Set `ROTATE_MS=20000` for a longer rotation sample. The benchmark reports how many intervals exceed 25 ms. These timings measure submitted frames. Physical devices and displays may behave differently.

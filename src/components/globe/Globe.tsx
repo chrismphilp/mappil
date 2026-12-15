@@ -1,21 +1,8 @@
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type PointerEvent,
-} from 'react';
-import { PerspectiveCamera } from 'three';
-import GlobeGL, { type GlobeMethods } from 'react-globe.gl';
-import { useReducedMotion } from 'framer-motion';
-import { getGeoJsonData } from '../../data/maps';
+import { memo, useCallback, useEffect, useRef, type PointerEvent } from 'react';
+import { getMap } from '../../data/maps';
 import type { FeedbackState } from '../../types/game.types';
-import { getAnswerView } from './answerView';
+import { createGlobeScene } from './globeScene';
 import { positionRegionLabel } from './positionRegionLabel';
-import { createRegionLayer } from './regionLayer';
 
 interface GlobeProps {
   regionsFound: string[];
@@ -23,24 +10,8 @@ interface GlobeProps {
   feedback: FeedbackState | null;
   paused: boolean;
   onRegionClick: (region: string) => void;
-  onReady: () => void;
+  onReady: (software: boolean) => void;
   onError: () => void;
-}
-
-function getViewportDimensions() {
-  return {
-    width: window.innerWidth,
-    height: window.innerHeight,
-  };
-}
-
-function getTargetPixelRatio() {
-  const hasCoarsePointer =
-    typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-  let maxPixelRatio = 1.5;
-  if (window.innerWidth < 768 || hasCoarsePointer) maxPixelRatio = 1;
-
-  return Math.min(window.devicePixelRatio || 1, maxPixelRatio);
 }
 
 function Globe({
@@ -52,197 +23,57 @@ function Globe({
   onReady,
   onError,
 }: GlobeProps) {
-  const globeRef = useRef<GlobeMethods | undefined>(undefined);
-  const layer = useRef<ReturnType<typeof createRegionLayer> | undefined>(undefined);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const scene = useRef<ReturnType<typeof createGlobeScene> | undefined>(undefined);
   const label = useRef<HTMLDivElement>(null);
-  const [dimensions, setDimensions] = useState(getViewportDimensions);
-  const reducedMotion = useReducedMotion();
-  const flight = useRef(0);
   const hoverTimer = useRef<number | undefined>(undefined);
   const hideLabel = useCallback(() => {
     window.clearTimeout(hoverTimer.current);
     if (label.current) label.current.hidden = true;
   }, []);
-  useEffect(() => hideLabel, [hideLabel, regionsFound, paused, dimensions]);
-
-  const updateCameraClipping = useCallback(() => {
-    const globe = globeRef.current;
-    const camera = globe?.camera?.();
-    if (!(camera instanceof PerspectiveCamera)) return;
-
-    const globeRadius = globe?.getGlobeRadius?.() ?? 100;
-    const visibleRadius = globeRadius * 1.35;
-    const distance = camera.position.length();
-    const nextNear = Math.max(0.05, distance - visibleRadius);
-    const nextFar = distance + visibleRadius;
-
-    if (Math.abs(camera.near - nextNear) > 0.01 || Math.abs(camera.far - nextFar) > 0.1) {
-      camera.near = nextNear;
-      camera.far = nextFar;
-      camera.updateProjectionMatrix();
-    }
-  }, []);
-  const blueTexture = useMemo(() => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 2;
-    canvas.height = 2;
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      ctx.fillStyle = '#0f172a'; // Ocean colour
-      ctx.fillRect(0, 0, 2, 2);
-    }
-    return canvas.toDataURL('image/png');
-  }, []);
-
-  const handleZoom = useCallback(
-    ({ altitude }: { altitude: number }) => {
-      const globe = globeRef.current;
-      if (globe) globe.controls().autoRotate = !reducedMotion && !flight.current && altitude >= 1.8;
-      updateCameraClipping();
-    },
-    [reducedMotion, updateCameraClipping],
-  );
+  useEffect(() => hideLabel, [hideLabel, regionsFound, paused]);
 
   useEffect(() => {
-    const globe = globeRef.current;
-    if (!globe) return;
-    const renderer = globe.renderer();
-    const controls = globe.controls();
-    // Keep the camera outside both the land and the near clipping plane.
-    controls.minDistance = globe.getGlobeRadius() * 1.01;
-    controls.autoRotateSpeed = 0.4;
-    controls.enableDamping = true;
-    controls.rotateSpeed = 0.5;
-    controls.zoomSpeed = 0.6;
-    renderer.setPixelRatio(getTargetPixelRatio());
-    layer.current = createRegionLayer(getGeoJsonData(), globe.getGlobeRadius());
-    globe.scene().add(layer.current.group);
-    let frameId = 0;
-    const onResize = () => {
-      cancelAnimationFrame(frameId);
-      frameId = requestAnimationFrame(() => {
-        setDimensions(getViewportDimensions());
-        const ratio = getTargetPixelRatio();
-        if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
-      });
-    };
-    renderer.domElement.addEventListener('webglcontextlost', onError);
-    window.addEventListener('resize', onResize);
+    const element = canvas.current!;
+    const view = createGlobeScene(element, getMap(), onReady);
+    element.addEventListener('webglcontextlost', onError);
+    window.addEventListener('resize', hideLabel);
+    scene.current = view;
     return () => {
-      cancelAnimationFrame(frameId);
-      window.removeEventListener('resize', onResize);
-      renderer.domElement.removeEventListener('webglcontextlost', onError);
-      layer.current?.dispose();
+      window.removeEventListener('resize', hideLabel);
+      element.removeEventListener('webglcontextlost', onError);
+      view.dispose();
+      scene.current = undefined;
     };
-  }, [onError]);
-
-  useLayoutEffect(() => {
-    const camera = globeRef.current?.camera();
-    if (!(camera instanceof PerspectiveCamera)) return;
-    // At the default orbit the globe spans ~64% of the viewport height.
-    // Reserve 70% of that height in width, keeping a margin on tall phones.
-    // Changing the projection preserves the user's orbit and pinch distance.
-    camera.zoom = Math.min(1, dimensions.width / (dimensions.height * 0.7));
-    camera.updateProjectionMatrix();
-  }, [dimensions]);
+  }, [onReady, onError, hideLabel]);
 
   useEffect(() => {
-    layer.current?.update(regionsFound, skippedRegions);
-  }, [regionsFound, skippedRegions, onError]);
+    scene.current?.setPaused(paused);
+  }, [paused, onReady, onError]);
 
   useEffect(() => {
-    const globe = globeRef.current;
-    if (!globe || !paused) return;
-    const renderer = globe.renderer();
-    // globe.gl resizes asynchronously. Changing the drawing buffer clears it,
-    // so paint the new size once even when the animation loop is stopped.
-    const resize = new MutationObserver(() => {
-      renderer.render(globe.scene(), globe.camera());
-    });
-    resize.observe(renderer.domElement, { attributes: true, attributeFilter: ['width', 'height'] });
-    return () => resize.disconnect();
-  }, [paused]);
+    scene.current?.update(regionsFound, skippedRegions);
+  }, [regionsFound, skippedRegions, onReady, onError]);
 
   useEffect(() => {
-    const globe = globeRef.current;
-    if (!globe) return;
-    const sync = () => {
-      globe.controls().enabled = !paused && !document.hidden;
-      if (paused || document.hidden) {
-        cancelAnimationFrame(flight.current);
-        flight.current = 0;
-        hideLabel();
-        globe.pauseAnimation();
-      } else {
-        // Consume the elapsed time while paused without a one-frame rotation jump.
-        globe.controls().autoRotate = false;
-        globe.resumeAnimation();
-        handleZoom(globe.pointOfView());
-      }
-    };
-    sync();
-    document.addEventListener('visibilitychange', sync);
-    return () => document.removeEventListener('visibilitychange', sync);
-  }, [paused, handleZoom, hideLabel]);
-
-  const stopFlight = useCallback(() => {
-    cancelAnimationFrame(flight.current);
-    flight.current = 0;
-    const globe = globeRef.current;
-    hideLabel();
-    if (globe) handleZoom(globe.pointOfView());
-  }, [handleZoom, hideLabel]);
-
-  useEffect(() => {
-    if (!feedback) return;
-    const globe = globeRef.current;
-    if (!globe?.controls().enabled) return;
-    const camera = globe.camera();
-    if (!(camera instanceof PerspectiveCamera)) return;
-    const start = globe.pointOfView();
-    const target = getAnswerView(start, feedback, camera, getGeoJsonData());
-    if (!target) return;
-    if (reducedMotion) {
-      globe.pointOfView(target);
-      return;
-    }
-    // Use the short arc across the date line. A new gesture or skip cancels this flight.
-    const delta = ((target.lng - start.lng + 540) % 360) - 180;
-    let duration = 500;
-    if (feedback.outcome === 'skip') duration = 950;
-    const startTime = performance.now();
-    globe.controls().autoRotate = false;
-    const move = (now: number) => {
-      const t = Math.min(1, Math.max(0, (now - startTime) / duration));
-      const blend = t * t * (3 - 2 * t);
-      globe.pointOfView({
-        lat: start.lat + (target.lat - start.lat) * blend,
-        lng: start.lng + delta * blend,
-        altitude: start.altitude + (target.altitude - start.altitude) * blend,
-      });
-      if (t < 1) flight.current = requestAnimationFrame(move);
-      else flight.current = 0;
-    };
-    flight.current = requestAnimationFrame(move);
-    return stopFlight;
-  }, [feedback, reducedMotion, stopFlight]);
+    const view = scene.current;
+    if (feedback) view?.focus(feedback);
+    return () => view?.stopFlight();
+  }, [feedback, onReady, onError]);
 
   const touchIds = useRef(new Set<number>());
   const down = useRef<{ id: number; x: number; y: number; time: number } | null>(null);
 
   function pick(target: Element, clientX: number, clientY: number) {
-    const globe = globeRef.current;
-    if (!globe) return;
     const rect = target.getBoundingClientRect();
-    return layer.current?.select(
-      globe.camera(),
+    return scene.current?.select(
       ((clientX - rect.left) / rect.width) * 2 - 1,
       1 - ((clientY - rect.top) / rect.height) * 2,
     );
   }
 
   function pointerDown(e: PointerEvent) {
-    stopFlight();
+    hideLabel();
     if (e.pointerType === 'touch') touchIds.current.add(e.pointerId);
     down.current = null;
     if (touchIds.current.size > 1 || e.button !== 0) return;
@@ -296,29 +127,14 @@ function Globe({
       onPointerDownCapture={pointerDown}
       onPointerMoveCapture={pointerMove}
       onPointerUpCapture={pointerUp}
-      onWheelCapture={stopFlight}
+      onWheelCapture={hideLabel}
       onPointerLeave={hideLabel}
       onPointerCancelCapture={(e) => {
         down.current = null;
         touchIds.current.delete(e.pointerId);
       }}
     >
-      <GlobeGL
-        ref={globeRef}
-        globeImageUrl={blueTexture}
-        rendererConfig={{ antialias: false, alpha: true, powerPreference: 'high-performance' }}
-        animateIn={false}
-        width={dimensions.width}
-        height={dimensions.height}
-        backgroundColor="rgba(0,0,0,0)"
-        globeCurvatureResolution={4}
-        showAtmosphere
-        atmosphereColor="#3b82f6"
-        atmosphereAltitude={0.2}
-        enablePointerInteraction={false}
-        onGlobeReady={onReady}
-        onZoom={handleZoom}
-      />
+      <canvas ref={canvas} className="block h-full w-full" aria-label="Interactive world globe" />
       <div
         hidden
         ref={label}

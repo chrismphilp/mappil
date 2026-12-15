@@ -1,6 +1,6 @@
 'use client';
 
-import { FC, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { FC, useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ProfileContext, useProfileState } from '../../hooks/usePlayerProfile';
 import { buildFreePlayHref } from '../../lib/ruleset';
@@ -8,6 +8,7 @@ import type { RecordRunResult } from '../../types/profile.types';
 import Modal from '../app/Modal';
 import { useGameState } from '../../hooks/game/useGameState';
 import { ChallengeType, ContinentFilter, Difficulty, GameMode } from '../../types/game.types';
+import Globe from '../globe/Globe';
 import HUD from './HUD';
 import GameCompleteModal from './GameCompleteModal';
 import FeedbackOverlay from './FeedbackOverlay';
@@ -21,10 +22,6 @@ import StarfieldBackground from '../app/StarfieldBackground';
 import ProfileButton from '../profile/ProfileButton';
 import ProfilePanel from '../profile/ProfilePanel';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
-
-const loadGlobe = () => import('../globe/Globe');
-export const preloadGlobe = () => loadGlobe();
-const Globe = lazy(loadGlobe);
 
 interface GameContentProps {
   onGlobeReady: () => void;
@@ -115,7 +112,8 @@ const GameContent: FC<GameContentProps> = ({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [backgroundVisible, setBackgroundVisible] = useState(false);
+  const [softwareRendering, setSoftwareRendering] = useState<boolean>();
+  const backgroundVisible = softwareRendering !== undefined;
   const { isCoarsePointer } = useIsMobileViewport();
   const complete = state.completionPhase === 'complete';
   const blocked = settingsOpen || leaderboardOpen || profileOpen || complete;
@@ -158,8 +156,8 @@ const GameContent: FC<GameContentProps> = ({
     [changeRuleset, router],
   );
 
-  const handleGlobeReady = useCallback(() => {
-    setBackgroundVisible(true);
+  const handleGlobeReady = useCallback((software: boolean) => {
+    setSoftwareRendering(software);
     onGlobeReady();
   }, [onGlobeReady]);
 
@@ -176,19 +174,17 @@ const GameContent: FC<GameContentProps> = ({
   return (
     <ProfileContext.Provider value={player}>
       <div className="fixed inset-0 bg-transparent overflow-hidden">
-        {backgroundVisible && <StarfieldBackground paused={blocked} />}
-        <ShootingStarsBackground enabled={backgroundVisible && !blocked} />
-        <Suspense fallback={null}>
-          <Globe
-            regionsFound={state.regionsFound}
-            skippedRegions={state.skippedRegions}
-            paused={blocked}
-            onError={handleError}
-            feedback={state.feedback}
-            onRegionClick={selectRegion}
-            onReady={handleGlobeReady}
-          />
-        </Suspense>
+        {backgroundVisible && <StarfieldBackground paused={blocked || softwareRendering} />}
+        <ShootingStarsBackground enabled={backgroundVisible && !softwareRendering && !blocked} />
+        <Globe
+          regionsFound={state.regionsFound}
+          skippedRegions={state.skippedRegions}
+          paused={blocked}
+          onError={handleError}
+          feedback={state.feedback}
+          onRegionClick={selectRegion}
+          onReady={handleGlobeReady}
+        />
 
         {backgroundVisible && (
           <>
