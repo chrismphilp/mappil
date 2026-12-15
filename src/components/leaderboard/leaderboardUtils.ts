@@ -68,18 +68,18 @@ export function getLeaderboardBadgeLabel(
 }
 
 export function getRulesetLabel(
-  difficulty: string,
-  continent: string,
-  gameMode: string,
+  difficulty: Difficulty,
+  continent: ContinentFilter,
+  gameMode: GameMode,
 ): string {
   return `${gameMode} • ${difficulty} • ${continent}`;
 }
 
 export function getLeaderboardSubtitle(args: {
   tone: LeaderboardTone;
-  difficulty: string;
-  continent: string;
-  gameMode: string;
+  difficulty: Difficulty;
+  continent: ContinentFilter;
+  gameMode: GameMode;
 }): string {
   const rulesetLabel = getRulesetLabel(
     args.difficulty,
@@ -100,9 +100,9 @@ export function getLeaderboardSubtitle(args: {
 
 export function getLeaderboardContextLabel(
   tone: LeaderboardTone,
-  difficulty: string,
-  continent: string,
-  gameMode: string,
+  difficulty: Difficulty,
+  continent: ContinentFilter,
+  gameMode: GameMode,
 ): string {
   if (tone === 'daily') {
     return `Daily Seed • ${getRulesetLabel(difficulty, continent, gameMode)}`;
@@ -136,6 +136,11 @@ export function getPlayerStandingLabel(rank: number, totalPlayers: number): stri
   return `Top ${percentile}%`;
 }
 
+function plural(count: number, unit: string) {
+  if (count === 1) return unit;
+  return unit + 's';
+}
+
 export function getPlayerGapMessage(gap: LeaderboardGap | null): string | null {
   if (!gap) {
     return null;
@@ -144,11 +149,11 @@ export function getPlayerGapMessage(gap: LeaderboardGap | null): string | null {
   const aboveName = getScoreEntryDisplayName(gap.aboveEntry);
 
   if (gap.scoreDelta > 0) {
-    return `${gap.scoreDelta} more point${gap.scoreDelta === 1 ? '' : 's'} passes ${aboveName}.`;
+    return `${gap.scoreDelta} more ${plural(gap.scoreDelta, 'point')} passes ${aboveName}.`;
   }
 
   if (gap.errorsDelta > 0) {
-    return `Tie on score. ${gap.errorsDelta} fewer error${gap.errorsDelta === 1 ? '' : 's'} passes ${aboveName}.`;
+    return `Tie on score. ${gap.errorsDelta} fewer ${plural(gap.errorsDelta, 'error')} passes ${aboveName}.`;
   }
 
   if (gap.durationDelta > 0) {
@@ -191,17 +196,3 @@ export function getRankTier(rank: number): 'podium' | 'top10' | 'field' {
 
   return 'field';
 }
-
-export const FREE_PLAY_FILTERS = {
-  gameModes: [GameMode.QUICK, GameMode.FULL],
-  difficulties: [Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD],
-  continents: [
-    ContinentFilter.WORLD,
-    ContinentFilter.AFRICA,
-    ContinentFilter.ASIA,
-    ContinentFilter.EUROPE,
-    ContinentFilter.NORTH_AMERICA,
-    ContinentFilter.SOUTH_AMERICA,
-    ContinentFilter.OCEANIA,
-  ],
-};

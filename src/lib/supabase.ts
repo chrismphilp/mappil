@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 const supabaseUrl =
   process.env.NEXT_PUBLIC_SUPABASE_URL ??
@@ -17,14 +17,15 @@ export const hasSupabaseConfig =
 
 let supabaseClient: SupabaseClient | null = null;
 
-export function getSupabase(): SupabaseClient {
+export async function getSupabase(): Promise<SupabaseClient> {
   if (!hasSupabaseConfig) {
     throw new Error(SUPABASE_UNAVAILABLE_MESSAGE);
   }
 
-  if (!supabaseClient) {
-    supabaseClient = createClient(supabaseUrl, supabaseAnonKey);
-  }
+  if (supabaseClient) return supabaseClient;
 
+  const { createClient } = await import('@supabase/supabase-js');
+  // Another caller may have created the client while the SDK was loading.
+  supabaseClient ??= createClient(supabaseUrl, supabaseAnonKey);
   return supabaseClient;
 }

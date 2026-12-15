@@ -1,6 +1,7 @@
-import { FC, useEffect, useRef } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { FC, useEffect } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
+import { loadConfetti } from '../../lib/confetti';
 import { FeedbackState } from '../../types/game.types';
 import { getStreakState } from '../../lib/scoring';
 
@@ -17,95 +18,99 @@ const POSITIVE_COPY = {
   legendary: ['Legendary', 'Map machine', 'Untouchable'],
 };
 
+const TITLE_COLORS = {
+  correct: 'text-emerald-400',
+  skip: 'text-amber-400',
+  wrong: 'text-red-400',
+};
+
+function getFeedbackText(feedback: FeedbackState, errors: number) {
+  if (feedback.outcome === 'skip') {
+    return {
+      title: 'Skipping ahead',
+      subtitle: feedback.skippedRegion ?? 'Moving on to the next country',
+    };
+  }
+  if (feedback.outcome === 'wrong') {
+    return { title: 'Miss', subtitle: remainingTriesMessage(errors) };
+  }
+  if (feedback.wasThirdTrySave) return { title: 'Clutch save', subtitle: 'You kept the run alive' };
+  if (!feedback.wasFirstTry) return { title: 'Recovered', subtitle: 'Still banked the answer' };
+
+  const streak = getStreakState(feedback.streak);
+  const titles = POSITIVE_COPY[streak.key];
+  const title = titles[Math.max(0, feedback.streak - 1) % titles.length];
+  if (streak.key === 'cold') return { title, subtitle: 'First try points secured' };
+  return { title, subtitle: `${streak.label} streak` };
+}
+
+function remainingTriesMessage(errors: number) {
+  const remaining = Math.max(0, 3 - errors);
+  if (remaining === 1) return 'One more try on this one';
+  return `${remaining} more tries on this one`;
+}
+
+function confettiOptions(streak: number, coarse: boolean) {
+  if (coarse)
+    return {
+      particleCount: Math.min(50, 18 + streak * 4),
+      scalar: 0.84 + Math.min(streak * 0.03, 0.22),
+    };
+  return {
+    particleCount: Math.min(110, 34 + streak * 8),
+    scalar: 0.84 + Math.min(streak * 0.03, 0.4),
+  };
+}
+
 const FeedbackOverlay: FC<FeedbackOverlayProps> = ({ feedback, currentGuessErrors }) => {
-  const revisionRef = useRef(0);
+  const reducedMotion = useReducedMotion();
   const { isCoarsePointer } = useIsMobileViewport();
 
   useEffect(() => {
-    if (feedback) {
-      revisionRef.current += 1;
-    }
-  }, [feedback]);
-
-  useEffect(() => {
-    if (!feedback || feedback.outcome !== 'correct' || feedback.streak < 4) {
+    if (reducedMotion || !feedback || feedback.outcome !== 'correct' || feedback.streak < 4) {
       return;
     }
 
-    const intensity = Math.min(feedback.streak * 0.03, isCoarsePointer ? 0.22 : 0.4);
-    const particleCountBase = isCoarsePointer ? 18 : 34;
-    const particleCountMultiplier = isCoarsePointer ? 4 : 8;
-
-    import('canvas-confetti').then(({ default: confetti }) => {
-      confetti({
-        particleCount: particleCountBase + feedback.streak * particleCountMultiplier,
-        spread: 58 + feedback.streak * 4,
+    loadConfetti().then((confetti) => {
+      confetti?.({
+        ...confettiOptions(feedback.streak, isCoarsePointer),
+        spread: Math.min(100, 58 + feedback.streak * 4),
         origin: { y: 0.28 },
         colors: ['#34d399', '#38bdf8', '#fbbf24', '#fb7185'],
-        scalar: 0.84 + intensity,
       });
     });
-  }, [feedback, isCoarsePointer]);
+  }, [feedback, isCoarsePointer, reducedMotion]);
 
   if (!feedback) {
     return null;
   }
 
-  const streakState = getStreakState(feedback.streak);
-  const positiveIndex = revisionRef.current % POSITIVE_COPY[streakState.key].length;
-  const remainingTries = Math.max(0, 3 - currentGuessErrors);
-
-  let title = 'Miss';
-  let subtitle =
-    remainingTries === 1 ? 'One more try on this one' : `${remainingTries} more tries on this one`;
-  let titleClassName = 'text-red-400';
-
-  if (feedback.outcome === 'correct') {
-    titleClassName = 'text-emerald-400';
-
-    if (feedback.wasThirdTrySave) {
-      title = 'Clutch save';
-      subtitle = 'You kept the run alive';
-    } else if (feedback.wasFirstTry) {
-      title = POSITIVE_COPY[streakState.key][positiveIndex];
-      subtitle = streakState.key === 'cold' ? 'First try points secured' : `${streakState.label} streak`;
-    } else {
-      title = 'Recovered';
-      subtitle = 'Still banked the answer';
-    }
-  }
-
-  if (feedback.outcome === 'skip') {
-    title = 'Skipping ahead';
-    subtitle = feedback.skippedRegion ?? 'Moving on to the next country';
-    titleClassName = 'text-amber-400';
-  }
+  const { title, subtitle } = getFeedbackText(feedback, currentGuessErrors);
+  const titleClassName = TITLE_COLORS[feedback.outcome];
 
   return (
-    <AnimatePresence>
-      <motion.div
-        key={`feedback-${revisionRef.current}`}
-        initial={{ opacity: 0, scale: 0.58, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 1.12, y: -26 }}
-        transition={{ duration: 0.25 }}
-        className="fixed top-[38%] sm:top-1/3 left-1/2 -translate-x-1/2 z-30 pointer-events-none"
-      >
-        <div className="rounded-3xl border border-white/10 bg-slate-950/70 px-6 py-4 text-center backdrop-blur-xl shadow-2xl min-w-52">
-          <span className={`block text-3xl sm:text-4xl font-bold drop-shadow-2xl ${titleClassName}`}>
-            {title}
+    <motion.div
+      role="status"
+      key={feedback.skippedRegion ?? `${feedback.outcome}-${feedback.streak}-${currentGuessErrors}`}
+      initial={!reducedMotion && { opacity: 0, scale: 0.8, y: 12 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      transition={{ duration: 0.25 }}
+      className="game-feedback max-w-full"
+    >
+      <div className="rounded-3xl border border-white/10 bg-slate-950/70 px-4 py-3 text-center backdrop-blur-xl shadow-2xl">
+        <span className={`block text-xl sm:text-3xl font-bold drop-shadow-2xl ${titleClassName}`}>
+          {title}
+        </span>
+        <span className="block text-sm sm:text-base font-medium text-slate-200/90 mt-1">
+          {subtitle}
+        </span>
+        {feedback.scoreDelta > 0 && (
+          <span className="block text-xs sm:text-sm font-semibold tracking-[0.18em] uppercase text-cyan-300 mt-2">
+            +{feedback.scoreDelta} points
           </span>
-          <span className="block text-sm sm:text-base font-medium text-slate-200/90 mt-1">
-            {subtitle}
-          </span>
-          {feedback.scoreDelta > 0 && (
-            <span className="block text-xs sm:text-sm font-semibold tracking-[0.18em] uppercase text-cyan-300 mt-2">
-              +{feedback.scoreDelta} points
-            </span>
-          )}
-        </div>
-      </motion.div>
-    </AnimatePresence>
+        )}
+      </div>
+    </motion.div>
   );
 };
 

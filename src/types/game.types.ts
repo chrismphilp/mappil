@@ -28,6 +28,8 @@ export enum ShareState {
   IDLE = 'idle',
   SHARING = 'sharing',
   SHARED = 'shared',
+  CANCELLED = 'cancelled',
+  COPIED = 'copied',
   ERROR = 'error',
 }
 
@@ -79,6 +81,8 @@ export interface GameState {
   regionToFind: string | undefined;
   selectedRegion: string | undefined;
   regionsFound: string[];
+  skippedRegions: string[];
+  practiceRegions?: string[];
   difficulty: Difficulty;
   continent: ContinentFilter;
   gameMode: GameMode;
@@ -114,6 +118,7 @@ export enum ActionType {
   CHANGE_CONTINENT = 'CHANGE_CONTINENT',
   CHANGE_GAME_MODE = 'CHANGE_GAME_MODE',
   CHANGE_RULESET = 'CHANGE_RULESET',
+  PRACTISE_MISSED = 'PRACTISE_MISSED',
   RESET_GAME = 'RESET_GAME',
   CLEAR_FEEDBACK = 'CLEAR_FEEDBACK',
 }
@@ -130,5 +135,6 @@ export type GameAction =
       continent: ContinentFilter;
       gameMode: GameMode;
     }
+  | { type: ActionType.PRACTISE_MISSED }
   | { type: ActionType.RESET_GAME }
   | { type: ActionType.CLEAR_FEEDBACK };

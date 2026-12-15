@@ -39,7 +39,7 @@ const SEARCH_TILES: LandingTile[] = [
   {
     href: '/learn-countries',
     title: 'Learn Countries',
-    description: 'Find the study-first entry point for memorizing countries by region and difficulty.',
+    description: 'Find the study-first entry point for memorising countries by region and difficulty.',
   },
 ];
 
@@ -87,7 +87,7 @@ const RESOURCE_TILES: LandingTile[] = [
 const GUIDE_TILES: LandingTile[] = [
   {
     href: '/memorize-countries-by-region',
-    title: 'Memorize Countries By Region',
+    title: 'Memorise Countries By Region',
     description: 'Use narrower region loops before expanding to the full world board.',
   },
   {
@@ -208,7 +208,7 @@ const ORGANIC_PAGE_CONTENT: Record<OrganicRouteId, LandingPageContent> = {
           {
             title: 'Broad Coverage',
             description:
-              'Use one world map run to practice countries across every continent instead of memorizing flat screenshots.',
+              'Use one world map run to practise countries across every continent instead of memorising flat screenshots.',
           },
           {
             title: 'Adjustable Pressure',
@@ -298,11 +298,11 @@ const ORGANIC_PAGE_CONTENT: Record<OrganicRouteId, LandingPageContent> = {
           {
             href: '/learn-countries',
             title: 'Learn Countries',
-            description: 'Take the study-first route if your goal is memorization and revision rather than raw quiz score.',
+            description: 'Take the study-first route if your goal is memorisation and revision rather than raw quiz score.',
           },
           {
             href: '/memorize-countries-by-region',
-            title: 'Memorize By Region',
+            title: 'Memorise By Region',
             description: 'Use smaller region drills first, then return to the full world board.',
           },
           ...REGION_TILES.slice(1, 4),
@@ -363,7 +363,7 @@ const ORGANIC_PAGE_CONTENT: Record<OrganicRouteId, LandingPageContent> = {
         tiles: GUIDE_TILES,
       },
       {
-        title: 'Where To Practice Next',
+        title: 'Where To Practise Next',
         tiles: REGION_TILES,
       },
     ],
@@ -752,7 +752,7 @@ const ORGANIC_PAGE_CONTENT: Record<OrganicRouteId, LandingPageContent> = {
           },
           {
             href: '/memorize-countries-by-region',
-            title: 'Memorize Countries By Region',
+            title: 'Memorise Countries By Region',
             description: 'Start with smaller boards before you jump back to the full world map.',
           },
           {
@@ -948,7 +948,7 @@ const ORGANIC_PAGE_CONTENT: Record<OrganicRouteId, LandingPageContent> = {
           {
             title: 'Use Dense Regions Deliberately',
             description:
-              'Europe is useful for tighter borders, while Africa and Asia are good for broader region-based memorization.',
+              'Europe is useful for tighter borders, while Africa and Asia are good for broader region-based memorisation.',
           },
           {
             title: 'Return To The World Board',
@@ -966,13 +966,13 @@ const ORGANIC_PAGE_CONTENT: Record<OrganicRouteId, LandingPageContent> = {
   'memorize-countries-by-region': {
     path: '/memorize-countries-by-region',
     priority: 0.66,
-    title: 'How To Memorize Countries By Region | Mappil',
+    title: 'How To Memorise Countries By Region | Mappil',
     description:
-      'Memorize countries by region using focused continent drills, repeated replays, and gradual progression back to world map runs.',
-    heading: 'Memorize Countries By Region',
+      'Memorise countries by region using focused continent drills, repeated replays, and gradual progression back to world map runs.',
+    heading: 'Memorise Countries By Region',
     introEyebrow: 'Evergreen Guide',
     intro:
-      'Trying to memorize every country at once usually creates noisy practice. A better route is to use one region at a time, repeat it until the misses narrow, then widen back out. Mappil is designed for exactly that loop.',
+      'Trying to memorise every country at once usually creates noisy practice. A better route is to use one region at a time, repeat it until the misses narrow, then widen back out. Mappil is designed for exactly that loop.',
     backLink: {
       href: '/learn-countries',
       label: 'Back To Learn Countries',
@@ -1007,7 +1007,7 @@ const ORGANIC_PAGE_CONTENT: Record<OrganicRouteId, LandingPageContent> = {
           {
             title: 'Widen Only After Cleaners Runs',
             description:
-              'Move to Medium or Hard, or back to the world board, once the easier region run has stabilized.',
+              'Move to Medium or Hard, or back to the world board, once the easier region run has stabilised.',
           },
         ],
       },
@@ -1033,7 +1033,7 @@ const ORGANIC_PAGE_CONTENT: Record<OrganicRouteId, LandingPageContent> = {
     },
     primaryCta: {
       href: '/africa-map-quiz',
-      label: 'Practice Africa',
+      label: 'Practise Africa',
     },
     secondaryCta: {
       href: '/continent-quiz-collection',
@@ -1070,7 +1070,7 @@ const ORGANIC_PAGE_CONTENT: Record<OrganicRouteId, LandingPageContent> = {
         tiles: [
           {
             href: '/memorize-countries-by-region',
-            title: 'Memorize Countries By Region',
+            title: 'Memorise Countries By Region',
             description: 'Use the broader method if you want to repeat the same approach on other continents.',
           },
           {

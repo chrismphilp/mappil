@@ -9,21 +9,27 @@ const ORIGINAL_FETCH = globalThis.fetch;
 const TEST_GEOJSON = {
   features: [
     {
+      geometry: { type: 'Polygon', coordinates: [[]] },
       properties: {
+        focus: { lat: 0, lng: 0, width: 1, height: 1 },
         continent: ContinentFilter.EUROPE,
         name_long: 'France',
         pop_est: 68_000_000,
       },
     },
     {
+      geometry: { type: 'Polygon', coordinates: [[]] },
       properties: {
+        focus: { lat: 0, lng: 0, width: 1, height: 1 },
         continent: ContinentFilter.EUROPE,
         name_long: 'Spain',
         pop_est: 48_000_000,
       },
     },
     {
+      geometry: { type: 'Polygon', coordinates: [[]] },
       properties: {
+        focus: { lat: 0, lng: 0, width: 1, height: 1 },
         continent: ContinentFilter.EUROPE,
         name_long: 'Germany',
         pop_est: 84_000_000,
@@ -50,6 +56,7 @@ beforeEach(async () => {
   Date.now = () => 5_000;
   globalThis.fetch = async () =>
     ({
+      ok: true,
       headers: {
         get: () => null,
       },

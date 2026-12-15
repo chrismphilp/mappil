@@ -78,7 +78,7 @@ export const REGION_TILES: LandingTile[] = [
   {
     href: '/asia-map-quiz',
     title: 'Asia Map Game',
-    description: 'Practice Asia with the same 3D globe and difficulty controls.',
+    description: 'Practise Asia with the same 3D globe and difficulty controls.',
   },
   {
     href: '/europe-map-quiz',
@@ -142,7 +142,7 @@ export const HOME_PAGE_CONTENT: LandingPageContent = {
       ],
     },
     {
-      title: 'Practice By Continent',
+      title: 'Practise By Continent',
       text:
         'Mappil covers both broad world-map play and focused regional drills, so players can narrow the globe without leaving the same game loop.',
       tiles: REGION_TILES,
@@ -296,7 +296,7 @@ export const MAP_GAME_PAGE_CONTENT: LandingPageContent = {
           a: 'Mappil is a free 3D world map game that also works as a geography quiz. You spin the globe, select countries, and replay runs with different regions, difficulties, and challenge modes.',
         },
         {
-          q: 'Can I practice one region instead of the whole world?',
+          q: 'Can I practise one region instead of the whole world?',
           a: 'Yes. You can filter to Africa, Asia, Europe, North America, South America, or Oceania and keep the same controls and scoring system.',
         },
         {
@@ -327,7 +327,7 @@ export const QUIZ_PAGE_CONTENT: Record<QuizRouteId, LandingPageContent> = {
     heading: 'World Map Quiz',
     introEyebrow: 'World Geography Practice',
     intro:
-      'Practice identifying countries from every continent on Mappil’s interactive 3D globe. The game loads on this page and lets you adjust difficulty without leaving the run.',
+      'Practise identifying countries from every continent on Mappil’s interactive 3D globe. The game loads on this page and lets you adjust difficulty without leaving the run.',
     backLink: {
       href: '/',
       label: 'Back To Home',
@@ -377,11 +377,11 @@ export const QUIZ_PAGE_CONTENT: Record<QuizRouteId, LandingPageContent> = {
     path: '/africa-map-quiz',
     priority: 0.8,
     title: 'Africa Map Quiz - Play Mappil 3D Geography Game',
-    description: 'Practice identifying the diverse countries of Africa.',
+    description: 'Practise identifying the diverse countries of Africa.',
     heading: 'Africa Map Quiz',
     introEyebrow: 'Africa Practice',
     intro:
-      'Use Mappil to practice African countries on a rotating globe, then replay the same region with higher difficulty or cleaner runs.',
+      'Use Mappil to practise African countries on a rotating globe, then replay the same region with higher difficulty or cleaner runs.',
     backLink: {
       href: '/',
       label: 'Back To Home',
@@ -392,18 +392,18 @@ export const QUIZ_PAGE_CONTENT: Record<QuizRouteId, LandingPageContent> = {
     },
     secondaryCta: {
       href: '/world-map-quiz',
-      label: 'Practice The World Map',
+      label: 'Practise The World Map',
     },
     gameProps: {
       continent: ContinentFilter.AFRICA,
     },
     sections: [
       {
-        title: 'What You Can Practice',
+        title: 'What You Can Practise',
         cards: [
           {
             title: 'Country Recognition',
-            description: 'Focus on the fully recognized sovereign nations across the African continent.',
+            description: 'Focus on the fully recognised sovereign nations across the African continent.',
           },
           {
             title: 'Replayable Drills',
@@ -420,7 +420,7 @@ export const QUIZ_PAGE_CONTENT: Record<QuizRouteId, LandingPageContent> = {
         faqs: [
           {
             q: 'What does the Africa map quiz cover?',
-            a: 'It covers the fully recognized sovereign nations across the African continent.',
+            a: 'It covers the fully recognised sovereign nations across the African continent.',
           },
           {
             q: 'Is there a time limit?',
@@ -438,7 +438,7 @@ export const QUIZ_PAGE_CONTENT: Record<QuizRouteId, LandingPageContent> = {
     heading: 'Asia Map Quiz',
     introEyebrow: 'Asia Practice',
     intro:
-      'Practice Asia on the same interactive globe, then increase the challenge as your recognition improves.',
+      'Practise Asia on the same interactive globe, then increase the challenge as your recognition improves.',
     backLink: {
       href: '/',
       label: 'Back To Home',
@@ -449,7 +449,7 @@ export const QUIZ_PAGE_CONTENT: Record<QuizRouteId, LandingPageContent> = {
     },
     secondaryCta: {
       href: '/world-map-quiz',
-      label: 'Practice The World Map',
+      label: 'Practise The World Map',
     },
     gameProps: {
       continent: ContinentFilter.ASIA,
@@ -502,7 +502,7 @@ export const QUIZ_PAGE_CONTENT: Record<QuizRouteId, LandingPageContent> = {
     },
     secondaryCta: {
       href: '/world-map-quiz',
-      label: 'Practice The World Map',
+      label: 'Practise The World Map',
     },
     gameProps: {
       continent: ContinentFilter.EUROPE,
@@ -544,7 +544,7 @@ export const QUIZ_PAGE_CONTENT: Record<QuizRouteId, LandingPageContent> = {
     heading: 'North America Map Quiz',
     introEyebrow: 'North America Practice',
     intro:
-      'Practice North America, Central America, and the Caribbean on the same rotating globe, then replay the region for faster recall.',
+      'Practise North America, Central America, and the Caribbean on the same rotating globe, then replay the region for faster recall.',
     backLink: {
       href: '/',
       label: 'Back To Home',
@@ -555,7 +555,7 @@ export const QUIZ_PAGE_CONTENT: Record<QuizRouteId, LandingPageContent> = {
     },
     secondaryCta: {
       href: '/world-map-quiz',
-      label: 'Practice The World Map',
+      label: 'Practise The World Map',
     },
     gameProps: {
       continent: ContinentFilter.NORTH_AMERICA,
@@ -608,7 +608,7 @@ export const QUIZ_PAGE_CONTENT: Record<QuizRouteId, LandingPageContent> = {
     },
     secondaryCta: {
       href: '/world-map-quiz',
-      label: 'Practice The World Map',
+      label: 'Practise The World Map',
     },
     gameProps: {
       continent: ContinentFilter.SOUTH_AMERICA,
@@ -623,7 +623,7 @@ export const QUIZ_PAGE_CONTENT: Record<QuizRouteId, LandingPageContent> = {
           },
           {
             title: 'Interactive Rotation',
-            description: 'Rotate the globe naturally instead of memorizing from a flat worksheet.',
+            description: 'Rotate the globe naturally instead of memorising from a flat worksheet.',
           },
           {
             title: 'Useful Replay Loop',
@@ -650,7 +650,7 @@ export const QUIZ_PAGE_CONTENT: Record<QuizRouteId, LandingPageContent> = {
     heading: 'Oceania Map Quiz',
     introEyebrow: 'Oceania Practice',
     intro:
-      'Practice Oceania on the 3D globe and use repeat runs to reinforce Australia, New Zealand, and Pacific island nations.',
+      'Practise Oceania on the 3D globe and use repeat runs to reinforce Australia, New Zealand, and Pacific island nations.',
     backLink: {
       href: '/',
       label: 'Back To Home',
@@ -661,14 +661,14 @@ export const QUIZ_PAGE_CONTENT: Record<QuizRouteId, LandingPageContent> = {
     },
     secondaryCta: {
       href: '/world-map-quiz',
-      label: 'Practice The World Map',
+      label: 'Practise The World Map',
     },
     gameProps: {
       continent: ContinentFilter.OCEANIA,
     },
     sections: [
       {
-        title: 'Why Practice Oceania Here',
+        title: 'Why Practise Oceania Here',
         cards: [
           {
             title: 'Region-Specific Focus',
