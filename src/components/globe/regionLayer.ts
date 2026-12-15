@@ -18,6 +18,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import type { WorldMap } from '../../data/maps';
+import { createSmallRegionMarkers } from './smallRegionMarkers';
 
 const land = new Color('#526074');
 const found = new Color('#34d399');
@@ -48,8 +49,9 @@ export function createRegionLayer(map: WorldMap, radius: number, software: boole
   surface.setIndex(new BufferAttribute(map.triangles, 1));
   lines.setIndex(new BufferAttribute(map.lines, 1));
   const vertexCount = positions.count;
-  const regions = map.regions.map(({ name_long: name, end, borderEnd }, index) => ({
+  const regions = map.regions.map(({ name_long: name, end, borderEnd, focus }, index) => ({
     name,
+    focus,
     end,
     start: map.regions[index - 1]?.end ?? 0,
     borderStart: map.regions[index - 1]?.borderEnd ?? 0,
@@ -86,14 +88,16 @@ export function createRegionLayer(map: WorldMap, radius: number, software: boole
   outlines.visible = false;
   outlines.frustumCulled = false;
   outlines.renderOrder = 2;
-  const group = new Group().add(mesh, strokes, outlines);
-  group.scale.setScalar(radius * 1.0025);
+  const surfaceRadius = radius * 1.0025;
+  const markers = createSmallRegionMarkers(regions, land, surfaceRadius);
+  const group = new Group().add(mesh, strokes, outlines, markers.dots);
+  group.scale.setScalar(surfaceRadius);
   group.updateMatrixWorld();
   const raycaster = new Raycaster();
   const earth = new Sphere(new Vector3(), radius);
   const point = new Vector3();
 
-  function select(camera: Camera, x: number, y: number) {
+  function pickLand(camera: Camera, x: number, y: number) {
     raycaster.setFromCamera(new Vector2(x, y), camera);
     // Do not select a country through the ocean on the back of the globe.
     const nearest = raycaster.ray.intersectSphere(earth, point);
@@ -102,6 +106,10 @@ export function createRegionLayer(map: WorldMap, radius: number, software: boole
     const vertex = raycaster.intersectObject(mesh, false)[0]?.face?.a;
     if (vertex === undefined) return;
     return regions.find((r) => vertex >= r.start && vertex < r.end)?.name;
+  }
+
+  function select(camera: Camera, x: number, y: number) {
+    return markers.select(x, y, pickLand(camera, x, y));
   }
 
   function updateBorders() {
@@ -150,6 +158,7 @@ export function createRegionLayer(map: WorldMap, radius: number, software: boole
     strokes.material.dispose();
     outlines.geometry.dispose();
     outlines.material.dispose();
+    markers.dispose();
   }
-  return { group, select, update, dispose };
+  return { group, select, update, projectMarkers: markers.project, dispose };
 }

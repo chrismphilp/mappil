@@ -108,6 +108,23 @@ function splitOutlines(rings, country) {
 
 // The checked-in GeoJSON already includes the simplified coastline and camera targets.
 const map = JSON.parse(readFileSync('public/data/world.optimized.geo.json', 'utf8'));
+// Simplification can reduce a small island to a triangle or drop an islet.
+// Keep both sides of a shared border on the same source geometry.
+const smallRegions = new Set(
+  map.features
+    .filter(({ properties: { focus } }) => Math.max(focus.width, focus.height) <= 0.5)
+    .map(({ properties }) => properties.name_long),
+);
+const islands = new Map();
+for (const { geometry, properties } of original.features) {
+  if (!smallRegions.has(properties.name_long)) continue;
+  const points = polygonParts(geometry).flat(2);
+  const bordersMainland = points.some((point) =>
+    [...owners.get(point.join(','))].some((name) => !smallRegions.has(name)),
+  );
+  if (!bordersMainland) islands.set(properties.name_long, geometry);
+}
+
 const positions = [];
 const triangles = [];
 const borders = [];
@@ -141,7 +158,8 @@ const regions = map.features.map(({ geometry, properties }) => {
     append(new GeoJsonGeometry({ type: 'MultiLineString', coordinates }, 1, resolution), indices);
   }
 
-  for (const coords of polygonParts(geometry)) {
+  const shape = islands.get(properties.name_long) ?? geometry;
+  for (const coords of polygonParts(shape)) {
     append(new ConicPolygonGeometry(coords, 0, 1, false, true, false, resolution), triangles);
     const { land, sea } = splitOutlines(coords, properties.name_long);
     appendLines(land, borders);

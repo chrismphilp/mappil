@@ -7,6 +7,7 @@ import {
   ShaderMaterial,
   SphereGeometry,
   Spherical,
+  Vector2,
   WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -73,6 +74,7 @@ export function createGlobeScene(
   );
   atmosphere.scale.setScalar(1.2);
   const layer = createRegionLayer(map, RADIUS, software);
+  const viewport = new Vector2();
   scene.add(ocean, atmosphere, layer.group);
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -86,10 +88,17 @@ export function createGlobeScene(
     if (!frame && !paused && !document.hidden) frame = requestAnimationFrame(draw);
   }
 
+  function render() {
+    camera.updateMatrixWorld();
+    layer.projectMarkers(camera, viewport.x, viewport.y, renderer.getPixelRatio());
+    renderer.render(scene, camera);
+  }
+
   function resize() {
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
     if (!width || !height) return;
+    viewport.set(width, height);
     const coarse = window.matchMedia('(pointer: coarse)').matches;
     let maxRatio = 1.5;
     if (software || width < 768 || coarse) maxRatio = 1;
@@ -99,7 +108,7 @@ export function createGlobeScene(
     camera.updateProjectionMatrix();
     renderer.setDrawingBufferSize(width, height, ratio);
     // Resizing clears the drawing buffer. Repaint the current pose even behind a dialog.
-    if (ready) renderer.render(scene, camera);
+    if (ready) render();
   }
 
   // A fixed drag speed would cross several countries at close range.
@@ -120,7 +129,7 @@ export function createGlobeScene(
     const animate = !software && !reducedMotion.matches;
     controls.autoRotate = animate && !flight && camera.position.length() >= 280;
     controls.update(dt);
-    renderer.render(scene, camera);
+    render();
     if (!ready) {
       ready = true;
       performance.mark('mappil-globe-ready');
