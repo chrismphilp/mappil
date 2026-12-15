@@ -73,11 +73,45 @@ function polygonParts(geometry) {
   return geometry.coordinates;
 }
 
+// Neighbours can retain different points along the same border after simplification.
+// Identify shared points on the original map before splitting the optimised paths.
+const original = JSON.parse(readFileSync('public/data/world.geo.json', 'utf8'));
+const owners = new Map();
+for (const { geometry, properties } of original.features) {
+  for (const point of polygonParts(geometry).flat(2)) {
+    const key = point.join(',');
+    if (!owners.has(key)) owners.set(key, new Set());
+    owners.get(key).add(properties.name_long);
+  }
+}
+
+function isLandBorder(a, b, country) {
+  const start = owners.get(a.join(','));
+  if (!start || start.size < 2) return false;
+  const end = owners.get(b.join(','));
+  return [...start].some((name) => name !== country && end?.has(name));
+}
+
+function splitOutlines(rings, country) {
+  const land = [];
+  const sea = [];
+  for (const path of rings.flatMap(borderPaths)) {
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1];
+      const b = path[i];
+      if (isLandBorder(a, b, country)) land.push([a, b]);
+      else sea.push([a, b]);
+    }
+  }
+  return { land, sea };
+}
+
 // The checked-in GeoJSON already includes the simplified coastline and camera targets.
 const map = JSON.parse(readFileSync('public/data/world.optimized.geo.json', 'utf8'));
 const positions = [];
 const triangles = [];
-const lines = [];
+const borders = [];
+const coasts = [];
 
 const regions = map.features.map(({ geometry, properties }) => {
   const resolution = capResolution(properties.name_long);
@@ -102,18 +136,18 @@ const regions = map.features.map(({ geometry, properties }) => {
     for (const i of mesh.index.array) indices.push(local[i]);
     mesh.dispose();
   }
+  function appendLines(coordinates, indices) {
+    if (!coordinates.length) return;
+    append(new GeoJsonGeometry({ type: 'MultiLineString', coordinates }, 1, resolution), indices);
+  }
+
   for (const coords of polygonParts(geometry)) {
     append(new ConicPolygonGeometry(coords, 0, 1, false, true, false, resolution), triangles);
-    append(
-      new GeoJsonGeometry(
-        { type: 'MultiLineString', coordinates: coords.flatMap(borderPaths) },
-        1,
-        resolution,
-      ),
-      lines,
-    );
+    const { land, sea } = splitOutlines(coords, properties.name_long);
+    appendLines(land, borders);
+    appendLines(sea, coasts);
   }
-  return { ...properties, end: positions.length / 4 };
+  return { ...properties, end: positions.length / 4, borderEnd: borders.length };
 });
 
 // Reorder triangles for compression, preserving the country ranges above.
@@ -143,6 +177,7 @@ const output = {
     'TRIANGLES',
     4,
   ),
-  lines: encode(Uint32Array.from(lines), 'INDICES', 4),
+  // Keep the land borders together so highlighting never covers small islands.
+  lines: encode(Uint32Array.from(borders.concat(coasts)), 'INDICES', 4),
 };
 writeFileSync('public/data/globe-v1.json', JSON.stringify(output));

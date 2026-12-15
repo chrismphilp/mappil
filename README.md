@@ -45,7 +45,7 @@ and Firefox 128+; see the [Tailwind upgrade guide](https://tailwindcss.com/docs/
 
 ## Globe build and performance checks
 
-Use `npm run dev` or `npm run build` to generate the globe before Next.js starts. The source is `public/data/world.optimized.geo.json`. The build triangulates each country once and stores positions, land and border indices, camera targets and country metadata in `public/data/globe-v1.json`. Keep the source feature order stable because it determines seeded challenges. Run `npm run prepare:globe` after editing the source during development.
+Use `npm run dev` or `npm run build` to generate the globe before Next.js starts. The build triangulates `public/data/world.optimized.geo.json` and checks shared points in `public/data/world.geo.json` to distinguish land borders from coastlines. It stores the geometry, camera targets and country metadata in `public/data/globe-v1.json`. Keep the source feature order stable because it determines seeded challenges. Run `npm run prepare:globe` after editing the source during development.
 
 Use Node 24 for the Lighthouse checks. From a clean checkout, run the following commands.
 

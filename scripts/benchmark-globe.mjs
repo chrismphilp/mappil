@@ -47,7 +47,7 @@ try {
       if (draws === 0 && locations.has(location)) orientation = value[0];
       return matrix.apply(this, arguments);
     };
-    for (const method of ['drawElements', 'drawArrays']) {
+    for (const method of ['drawElements', 'drawArrays', 'drawElementsInstanced']) {
       const draw = gl[method];
       gl[method] = function () {
         draws++;

@@ -14,6 +14,9 @@ import {
   Vector2,
   Vector3,
 } from 'three';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import type { WorldMap } from '../../data/maps';
 
 const land = new Color('#526074');
@@ -29,10 +32,12 @@ export function createRegionLayer(map: WorldMap, radius: number) {
   surface.setIndex(new BufferAttribute(map.triangles, 1));
   lines.setIndex(new BufferAttribute(map.lines, 1));
   const vertexCount = positions.count;
-  const regions = map.regions.map(({ name_long: name, end }, index) => ({
+  const regions = map.regions.map(({ name_long: name, end, borderEnd }, index) => ({
     name,
     end,
     start: map.regions[index - 1]?.end ?? 0,
+    borderStart: map.regions[index - 1]?.borderEnd ?? 0,
+    borderEnd,
     colour: null as Color | null,
   }));
   const colours = new BufferAttribute(new Float32Array(vertexCount * 4), 4);
@@ -58,7 +63,24 @@ export function createRegionLayer(map: WorldMap, radius: number) {
     }),
   );
   strokes.renderOrder = 1;
-  const group = new Group().add(mesh, strokes);
+  // Native WebGL lines are one pixel wide. Batch the darker land borders into
+  // one screen-space stroke so they stay legible at every zoom level.
+  const borderPositions = new Float32Array(regions[regions.length - 1].borderEnd * 3);
+  const borderPoints = new BufferAttribute(borderPositions, 3);
+  const outlines = new LineSegments2(
+    new LineSegmentsGeometry().setPositions(borderPositions),
+    new LineMaterial({
+      color: '#102036',
+      linewidth: 1.6,
+      transparent: true,
+      opacity: 0.75,
+      depthWrite: false,
+    }),
+  );
+  outlines.visible = false;
+  outlines.frustumCulled = false;
+  outlines.renderOrder = 2;
+  const group = new Group().add(mesh, strokes, outlines);
   group.scale.setScalar(radius * 1.0025);
   group.updateMatrixWorld();
   const raycaster = new Raycaster();
@@ -74,6 +96,19 @@ export function createRegionLayer(map: WorldMap, radius: number) {
     const vertex = raycaster.intersectObject(mesh, false)[0]?.face?.a;
     if (vertex === undefined) return;
     return regions.find((r) => vertex >= r.start && vertex < r.end)?.name;
+  }
+
+  function updateBorders() {
+    let count = 0;
+    for (const region of regions) {
+      if (region.colour === land) continue;
+      for (let i = region.borderStart; i < region.borderEnd; i++) {
+        borderPoints.copyAt(count++, positions, map.lines[i]);
+      }
+    }
+    outlines.visible = count > 0;
+    outlines.geometry.instanceCount = count / 2;
+    outlines.geometry.attributes.instanceStart.needsUpdate = true;
   }
 
   function update(completed: string[], misses: string[]) {
@@ -93,6 +128,7 @@ export function createRegionLayer(map: WorldMap, radius: number) {
       colours.addUpdateRange(region.start * 4, (region.end - region.start) * 4);
       colours.needsUpdate = true;
     }
+    updateBorders();
   }
 
   function dispose() {
@@ -101,6 +137,8 @@ export function createRegionLayer(map: WorldMap, radius: number) {
     lines.dispose();
     material.dispose();
     strokes.material.dispose();
+    outlines.geometry.dispose();
+    outlines.material.dispose();
   }
   return { group, select, update, dispose };
 }

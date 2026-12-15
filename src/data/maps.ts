@@ -7,6 +7,7 @@ export interface Region {
   pop_est: number;
   focus: { lat: number; lng: number; width: number; height: number };
   end: number;
+  borderEnd: number;
 }
 
 interface Stream {
@@ -42,8 +43,10 @@ function decode(stream: Stream, mode: 'ATTRIBUTES' | 'TRIANGLES' | 'INDICES', st
   return bytes.buffer;
 }
 
-function validRegion(region: Region) {
+function validRegion(region: Region, index: number, regions: Region[]) {
   if (!region?.name_long || !region.continent || !region.focus) return false;
+  if (!Number.isInteger(region.borderEnd) || region.borderEnd % 2 !== 0) return false;
+  if (region.borderEnd < (regions[index - 1]?.borderEnd ?? 0)) return false;
   const { lat, lng, width, height } = region.focus;
   return [region.pop_est, lat, lng, width, height].every(Number.isFinite);
 }
@@ -64,7 +67,8 @@ export async function loadMap(signal?: AbortSignal): Promise<WorldMap> {
     !Array.isArray(map?.regions) ||
     !map.regions.length ||
     !map.regions.every(validRegion) ||
-    map.regions.at(-1)?.end !== map.positions?.count
+    map.regions.at(-1)?.end !== map.positions?.count ||
+    map.regions[map.regions.length - 1].borderEnd > map.lines.count
   ) {
     throw new Error('Invalid map');
   }
