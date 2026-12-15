@@ -92,13 +92,10 @@ export function isSessionOnly() {
 
 function persistProfile(profile: PlayerProfile): PlayerProfile {
   const safeUsername = sanitizeStoredUsername(profile.username);
-  const nextProfile =
-    safeUsername === profile.username
-      ? profile
-      : {
-          ...profile,
-          username: safeUsername,
-        };
+  let nextProfile = profile;
+  if (safeUsername !== profile.username) {
+    nextProfile = { ...profile, username: safeUsername };
+  }
 
   if (sessionProfile) {
     sessionProfile = nextProfile;
@@ -146,63 +143,52 @@ function isPersonalBestFlag(value: unknown): value is PersonalBestFlag {
 }
 
 function sanitizeNumber(value: unknown, fallback: number): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return value;
 }
 
 function sanitizeNonNegativeInteger(value: unknown, fallback = 0): number {
   return Math.max(0, Math.round(sanitizeNumber(value, fallback)));
 }
 
-function sanitizeTimestamp(value: unknown, fallback: string): string {
-  return typeof value === 'string' && value.length > 0 ? value : fallback;
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0;
+}
+
+function optionalString(value: unknown) {
+  if (isNonEmptyString(value)) return value;
+}
+
+function readList(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value;
+  return [];
+}
+
+function readObject(value: unknown): Record<string, unknown> {
+  if (isObject(value)) return value;
+  return {};
 }
 
 function sanitizeRulesetReference(value: unknown): RulesetReference | null {
-  if (!isObject(value)) {
-    return null;
-  }
+  if (!isObject(value)) return null;
+  const { difficulty, continent, gameMode, challengeSource } = value;
+  if (!isDifficulty(difficulty) || !isContinentFilter(continent)) return null;
+  if (!isGameMode(gameMode) || !isChallengeSource(challengeSource)) return null;
 
-  const difficulty = isDifficulty(value.difficulty) ? value.difficulty : null;
-  const continent = isContinentFilter(value.continent) ? value.continent : null;
-  const gameMode = isGameMode(value.gameMode) ? value.gameMode : null;
-  const challengeSource = isChallengeSource(value.challengeSource)
-    ? value.challengeSource
-    : null;
-
-  if (!difficulty || !continent || !gameMode || !challengeSource) {
-    return null;
-  }
-
-  const challengeId =
-    typeof value.challengeId === 'string' && value.challengeId.length > 0
-      ? value.challengeId
-      : undefined;
-  const modifier =
-    typeof value.modifier === 'string' && value.modifier.length > 0
-      ? value.modifier
-      : undefined;
-
-  const key =
-    typeof value.key === 'string' && value.key.length > 0
-      ? value.key
-      : buildRulesetKey({
-          difficulty,
-          continent,
-          gameMode,
-          challengeSource,
-          challengeId,
-          modifier,
-        });
-
-  return {
-    key,
+  const ruleset = {
     difficulty,
     continent,
     gameMode,
     challengeSource,
-    challengeId,
-    modifier,
+    challengeId: optionalString(value.challengeId),
+    modifier: optionalString(value.modifier),
   };
+  return { key: optionalString(value.key) ?? buildRulesetKey(ruleset), ...ruleset };
+}
+
+function readCleanTime(value: unknown) {
+  if (value === null) return null;
+  return sanitizeNonNegativeInteger(value);
 }
 
 function sanitizeRulesetBest(value: unknown): RulesetBest | null {
@@ -220,13 +206,10 @@ function sanitizeRulesetBest(value: unknown): RulesetBest | null {
     highestScore: sanitizeNonNegativeInteger(value.highestScore),
     fewestErrors: sanitizeNonNegativeInteger(value.fewestErrors),
     bestStreak: sanitizeNonNegativeInteger(value.bestStreak),
-    fastestCleanClearSecs:
-      value.fastestCleanClearSecs === null
-        ? null
-        : sanitizeNonNegativeInteger(value.fastestCleanClearSecs),
+    fastestCleanClearSecs: readCleanTime(value.fastestCleanClearSecs),
     highestBonusScore: sanitizeNonNegativeInteger(value.highestBonusScore),
     totalRuns: Math.max(1, sanitizeNonNegativeInteger(value.totalRuns, 1)),
-    updatedAt: sanitizeTimestamp(value.updatedAt, new Date().toISOString()),
+    updatedAt: optionalString(value.updatedAt) ?? new Date().toISOString(),
   };
 }
 
@@ -235,7 +218,7 @@ function sanitizeRunRecord(value: unknown): RunRecord | null {
     return null;
   }
 
-  const id = typeof value.id === 'string' && value.id.length > 0 ? value.id : null;
+  const id = optionalString(value.id);
   const ruleset = sanitizeRulesetReference(value.ruleset);
 
   if (!id || !ruleset) {
@@ -244,7 +227,7 @@ function sanitizeRunRecord(value: unknown): RunRecord | null {
 
   return {
     id,
-    completedAt: sanitizeTimestamp(value.completedAt, new Date().toISOString()),
+    completedAt: optionalString(value.completedAt) ?? new Date().toISOString(),
     ruleset,
     score: sanitizeNonNegativeInteger(value.score),
     baseScore: sanitizeNonNegativeInteger(value.baseScore),
@@ -259,9 +242,7 @@ function sanitizeRunRecord(value: unknown): RunRecord | null {
     firstTryCount: sanitizeNonNegativeInteger(value.firstTryCount),
     secondTryCount: sanitizeNonNegativeInteger(value.secondTryCount),
     thirdTrySaveCount: sanitizeNonNegativeInteger(value.thirdTrySaveCount),
-    personalBestFlags: Array.isArray(value.personalBestFlags)
-      ? value.personalBestFlags.filter(isPersonalBestFlag)
-      : [],
+    personalBestFlags: readList(value.personalBestFlags).filter(isPersonalBestFlag),
   };
 }
 
@@ -296,24 +277,13 @@ function sanitizeSummary(
     totalPerfectRuns: sanitizeNonNegativeInteger(value.totalPerfectRuns),
     totalFlawlessRuns: sanitizeNonNegativeInteger(value.totalFlawlessRuns),
     favoriteRulesetKey,
-    lastPlayedAt:
-      typeof value.lastPlayedAt === 'string' && value.lastPlayedAt.length > 0
-        ? value.lastPlayedAt
-        : lastPlayedAt,
+    lastPlayedAt: optionalString(value.lastPlayedAt) ?? lastPlayedAt,
   };
 }
 
-function buildInitialRulesetBest(run: RunRecord): RulesetBest {
-  return {
-    ruleset: run.ruleset,
-    highestScore: run.score,
-    fewestErrors: run.errors,
-    bestStreak: run.bestStreak,
-    fastestCleanClearSecs: run.errors === 0 && run.skippedCount === 0 ? run.durationSecs : null,
-    highestBonusScore: run.bonusScore,
-    totalRuns: 1,
-    updatedAt: run.completedAt,
-  };
+function cleanClearTime(run: RunRecord) {
+  if (run.errors || run.skippedCount) return null;
+  return run.durationSecs;
 }
 
 function sanitizeProfile(
@@ -322,52 +292,37 @@ function sanitizeProfile(
   fallbackUsername: string,
 ): PlayerProfile {
   const now = new Date().toISOString();
-  const profile = isObject(value) ? value : {};
-  const playerId =
-    typeof profile.playerId === 'string' && profile.playerId.length > 0
-      ? profile.playerId
-      : fallbackPlayerId;
-  const username = sanitizeStoredUsername(
-    typeof profile.username === 'string' ? profile.username : fallbackUsername,
-  );
+  const profile = readObject(value);
+  const playerId = optionalString(profile.playerId) ?? fallbackPlayerId;
+  let username = fallbackUsername;
+  if (typeof profile.username === 'string') username = profile.username;
 
-  const recentRuns = Array.isArray(profile.recentRuns)
-    ? profile.recentRuns
-        .map(sanitizeRunRecord)
-        .filter((run): run is RunRecord => run !== null)
-    : [];
+  const recentRuns = readList(profile.recentRuns)
+    .map(sanitizeRunRecord)
+    .filter((run) => run !== null);
   const uniqueRecentRuns = Array.from(
     new Map(recentRuns.map((run) => [run.id, run])).values(),
   ).slice(0, RECENT_RUN_LIMIT);
 
-  const personalBests = isObject(profile.personalBests)
-    ? Object.fromEntries(
-        Object.values(profile.personalBests)
-          .map(sanitizeRulesetBest)
-          .filter((best): best is RulesetBest => best !== null)
-          .map((best) => [best.ruleset.key, best]),
-      )
-    : {};
-
+  const personalBests = Object.fromEntries(
+    Object.values(readObject(profile.personalBests))
+      .map(sanitizeRulesetBest)
+      .filter((best) => best !== null)
+      .map((best) => [best.ruleset.key, best]),
+  );
   const favoriteRulesetKey = getFavoriteRulesetKey(personalBests);
+  const savedIds = readList(profile.recordedRunIds).filter(isNonEmptyString);
   const recordedRunIds = Array.from(
-    new Set([
-      ...(Array.isArray(profile.recordedRunIds)
-        ? profile.recordedRunIds.filter(
-            (id): id is string => typeof id === 'string' && id.length > 0,
-          )
-        : []),
-      ...uniqueRecentRuns.map((run) => run.id),
-    ]),
+    new Set([...savedIds, ...uniqueRecentRuns.map((run) => run.id)]),
   ).slice(0, RECORDED_RUN_ID_LIMIT);
   const lastPlayedAt = uniqueRecentRuns[0]?.completedAt ?? null;
 
   return {
     version: CURRENT_PROFILE_VERSION,
     playerId,
-    username,
-    createdAt: sanitizeTimestamp(profile.createdAt, now),
-    updatedAt: sanitizeTimestamp(profile.updatedAt, now),
+    username: sanitizeStoredUsername(username),
+    createdAt: optionalString(profile.createdAt) ?? now,
+    updatedAt: optionalString(profile.updatedAt) ?? now,
     summary: sanitizeSummary(profile.summary, favoriteRulesetKey, lastPlayedAt),
     personalBests,
     recentRuns: uniqueRecentRuns,
@@ -478,60 +433,50 @@ function buildUpdatedRulesetBest(
   const newBests: PersonalBestFlag[] = [];
   const tiedBests: PersonalBestFlag[] = [];
 
-  if (!existingBest) {
-    return {
-      best: buildInitialRulesetBest(run),
-      newBests: ['highest_score', 'fewest_errors', 'best_streak', 'highest_bonus_score'].concat(
-        run.errors === 0 && run.skippedCount === 0 ? ['fastest_clean_clear'] : [],
-      ) as PersonalBestFlag[],
-      tiedBests,
-    };
-  }
-
-  let fastestCleanClearSecs = existingBest.fastestCleanClearSecs;
-
-  if (run.score > existingBest.highestScore) {
-    newBests.push('highest_score');
-  } else if (run.score === existingBest.highestScore) {
-    tiedBests.push('highest_score');
-  }
-
-  if (run.errors < existingBest.fewestErrors) {
-    newBests.push('fewest_errors');
-  } else if (run.errors === existingBest.fewestErrors) {
-    tiedBests.push('fewest_errors');
-  }
-
-  if (run.bestStreak > existingBest.bestStreak) {
-    newBests.push('best_streak');
-  } else if (run.bestStreak === existingBest.bestStreak) {
-    tiedBests.push('best_streak');
-  }
-
-  if (run.bonusScore > existingBest.highestBonusScore) {
-    newBests.push('highest_bonus_score');
-  } else if (run.bonusScore === existingBest.highestBonusScore) {
-    tiedBests.push('highest_bonus_score');
-  }
-
-  if (run.errors === 0 && run.skippedCount === 0) {
-    if (fastestCleanClearSecs === null || run.durationSecs < fastestCleanClearSecs) {
-      fastestCleanClearSecs = run.durationSecs;
-      newBests.push('fastest_clean_clear');
-    } else if (run.durationSecs === fastestCleanClearSecs) {
-      tiedBests.push('fastest_clean_clear');
+  function recordBest(
+    flag: PersonalBestFlag,
+    current: number,
+    previous: number | null | undefined,
+    choose: (a: number, b: number) => number,
+  ) {
+    if (previous === current) {
+      tiedBests.push(flag);
+      return current;
     }
+    if (previous != null && choose(current, previous) === previous) return previous;
+    newBests.push(flag);
+    return current;
+  }
+
+  const highestScore = recordBest('highest_score', run.score, existingBest?.highestScore, Math.max);
+  const fewestErrors = recordBest('fewest_errors', run.errors, existingBest?.fewestErrors, Math.min);
+  const bestStreak = recordBest('best_streak', run.bestStreak, existingBest?.bestStreak, Math.max);
+  const highestBonusScore = recordBest(
+    'highest_bonus_score',
+    run.bonusScore,
+    existingBest?.highestBonusScore,
+    Math.max,
+  );
+  const cleanTime = cleanClearTime(run);
+  let fastestCleanClearSecs = existingBest?.fastestCleanClearSecs ?? null;
+  if (cleanTime !== null) {
+    fastestCleanClearSecs = recordBest(
+      'fastest_clean_clear',
+      cleanTime,
+      fastestCleanClearSecs,
+      Math.min,
+    );
   }
 
   return {
     best: {
       ruleset: run.ruleset,
-      highestScore: Math.max(existingBest.highestScore, run.score),
-      fewestErrors: Math.min(existingBest.fewestErrors, run.errors),
-      bestStreak: Math.max(existingBest.bestStreak, run.bestStreak),
+      highestScore,
+      fewestErrors,
+      bestStreak,
       fastestCleanClearSecs,
-      highestBonusScore: Math.max(existingBest.highestBonusScore, run.bonusScore),
-      totalRuns: existingBest.totalRuns + 1,
+      highestBonusScore,
+      totalRuns: (existingBest?.totalRuns ?? 0) + 1,
       updatedAt: run.completedAt,
     },
     newBests,
@@ -539,15 +484,20 @@ function buildUpdatedRulesetBest(
   };
 }
 
+function profileForRun(username?: string) {
+  if (username) return updatePlayerUsername(username);
+  return loadPlayerProfile();
+}
+
 export function recordCompletedRun(input: RecordCompletedRunInput): RecordRunResult {
-  const profile = input.username ? updatePlayerUsername(input.username) : loadPlayerProfile();
+  const profile = profileForRun(input.username);
   const completedAt = new Date().toISOString();
   const run = buildRunRecord(input, completedAt);
   const ruleset = run.ruleset;
 
   if (profile.recordedRunIds.includes(run.id)) {
     const existingRun = profile.recentRuns.find((recentRun) => recentRun.id === run.id) ?? run;
-    const personalBest = profile.personalBests[ruleset.key] ?? buildInitialRulesetBest(existingRun);
+    const personalBest = profile.personalBests[ruleset.key] ?? buildUpdatedRulesetBest(null, existingRun).best;
 
     return {
       profile,
@@ -577,10 +527,8 @@ export function recordCompletedRun(input: RecordCompletedRunInput): RecordRunRes
       totalRegionsFound: profile.summary.totalRegionsFound + input.correctAnswers,
       cumulativePlayTimeSecs: profile.summary.cumulativePlayTimeSecs + input.durationSecs,
       bestOverallStreak: Math.max(profile.summary.bestOverallStreak, input.bestStreak),
-      totalPerfectRuns:
-        profile.summary.totalPerfectRuns + (input.errors === 0 ? 1 : 0),
-      totalFlawlessRuns:
-        profile.summary.totalFlawlessRuns + (input.errors === 0 && input.skippedCount === 0 ? 1 : 0),
+      totalPerfectRuns: profile.summary.totalPerfectRuns + Number(input.errors === 0),
+      totalFlawlessRuns: profile.summary.totalFlawlessRuns + Number(cleanClearTime(run) !== null),
       favoriteRulesetKey: getFavoriteRulesetKey(nextPersonalBests),
       lastPlayedAt: completedAt,
     },

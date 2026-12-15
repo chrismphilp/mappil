@@ -21,6 +21,8 @@ import {
 } from '../../lib/scoring';
 
 const QUICK_PLAY_COUNT = 10;
+const ATTEMPT_BONUSES = ['firstTryBonus', 'recoveryBonus', 'clutchSaveBonus'] as const;
+const FEEDBACK_DURATION = { correct: 650, wrong: 650, skip: 1600 };
 
 function createRunId(): string {
   return `run_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
@@ -48,8 +50,7 @@ export function buildInitialState(config: RunConfig): GameState {
     regions = regions.slice(0, QUICK_PLAY_COUNT);
   }
 
-  const first = regions.length > 0 ? regions[0] : undefined;
-  const remaining = regions.length > 1 ? regions.slice(1) : [];
+  const [first, ...remaining] = regions;
 
   return {
     runId: createRunId(),
@@ -181,58 +182,37 @@ function scoreCorrectAnswer(state: GameState): {
   bestStreak: number;
   feedback: FeedbackState;
 } {
-  const newStreak = state.currentGuessErrors > 0 ? 1 : state.streak + 1;
+  let newStreak = state.streak + 1;
+  if (state.currentGuessErrors > 0) newStreak = 1;
   const nextStreakState = getStreakState(newStreak);
   const previousStreakState = getStreakState(state.streak);
   const streakBonus = getStreakBonus(newStreak);
-  let bonusScore = state.bonusScore;
+  const attemptBonus = ATTEMPT_BONUSES[state.currentGuessErrors] ?? 'clutchSaveBonus';
+  const attemptPoints = SCORING_RULES[attemptBonus];
+  const baseScore = state.baseScore + SCORING_RULES.correctAnswer;
+  const bonusScore = state.bonusScore + attemptPoints + streakBonus;
+  const scoreDelta = SCORING_RULES.correctAnswer + attemptPoints + streakBonus;
   let scoreBreakdown = addBreakdownPoints(
     state.scoreBreakdown,
     'correctAnswers',
     SCORING_RULES.correctAnswer,
   );
-  const baseScore = state.baseScore + SCORING_RULES.correctAnswer;
-  let scoreDelta = SCORING_RULES.correctAnswer;
-  let firstTryCount = state.firstTryCount;
-  let secondTryCount = state.secondTryCount;
-  let thirdTrySaveCount = state.thirdTrySaveCount;
-  let wasFirstTry = false;
-  let wasThirdTrySave = false;
-
-  if (state.currentGuessErrors === 0) {
-    bonusScore += SCORING_RULES.firstTryBonus;
-    scoreBreakdown = addBreakdownPoints(scoreBreakdown, 'firstTryBonus', SCORING_RULES.firstTryBonus);
-    scoreDelta += SCORING_RULES.firstTryBonus;
-    firstTryCount += 1;
-    wasFirstTry = true;
-  } else if (state.currentGuessErrors === 1) {
-    bonusScore += SCORING_RULES.recoveryBonus;
-    scoreBreakdown = addBreakdownPoints(scoreBreakdown, 'recoveryBonus', SCORING_RULES.recoveryBonus);
-    scoreDelta += SCORING_RULES.recoveryBonus;
-    secondTryCount += 1;
-  } else {
-    bonusScore += SCORING_RULES.clutchSaveBonus;
-    scoreBreakdown = addBreakdownPoints(scoreBreakdown, 'clutchSaveBonus', SCORING_RULES.clutchSaveBonus);
-    scoreDelta += SCORING_RULES.clutchSaveBonus;
-    thirdTrySaveCount += 1;
-    wasThirdTrySave = true;
-  }
-
+  scoreBreakdown = addBreakdownPoints(scoreBreakdown, attemptBonus, attemptPoints);
   if (streakBonus > 0) {
-    bonusScore += streakBonus;
     scoreBreakdown = addBreakdownPoints(scoreBreakdown, 'streakBonus', streakBonus);
-    scoreDelta += streakBonus;
   }
 
+  const wasFirstTry = attemptBonus === 'firstTryBonus';
+  const wasThirdTrySave = attemptBonus === 'clutchSaveBonus';
   return {
     baseScore,
     bonusScore,
     score: baseScore + bonusScore,
     scoreBreakdown,
     correctAnswers: state.correctAnswers + 1,
-    firstTryCount,
-    secondTryCount,
-    thirdTrySaveCount,
+    firstTryCount: state.firstTryCount + Number(wasFirstTry),
+    secondTryCount: state.secondTryCount + Number(attemptBonus === 'recoveryBonus'),
+    thirdTrySaveCount: state.thirdTrySaveCount + Number(wasThirdTrySave),
     streak: newStreak,
     bestStreak: Math.max(state.bestStreak, newStreak),
     feedback: createFeedback({
@@ -285,6 +265,26 @@ function skipCurrentRegion(state: GameState): GameState {
   };
 }
 
+function replaySeed(state: GameState) {
+  if (state.challengeId) return state.seed;
+}
+
+function recordCorrectAnswer(state: GameState, region: string) {
+  const [next, ...remaining] = state.regionsToFind;
+  const nextState: GameState = {
+    ...state,
+    ...scoreCorrectAnswer(state),
+    selectedRegion: region,
+    regionsFound: [region, ...state.regionsFound],
+    regionToFind: next,
+    regionsToFind: remaining,
+    currentGuessErrors: 0,
+    gameOver: state.regionsToFind.length === 0,
+  };
+  if (nextState.gameOver) return finalizeRun(nextState);
+  return nextState;
+}
+
 export function gameStateReducer(state: GameState, action: GameAction): GameState {
   switch (action.type) {
     case ActionType.SELECT_REGION: {
@@ -294,27 +294,7 @@ export function gameStateReducer(state: GameState, action: GameAction): GameStat
       const activeState = ensureStarted(state);
 
       if (action.region === activeState.regionToFind) {
-        const scoring = scoreCorrectAnswer(activeState);
-        const remaining = activeState.regionsToFind;
-        const nextState: GameState = {
-          ...activeState,
-          ...scoring,
-          selectedRegion: action.region,
-          regionsFound: [activeState.regionToFind, ...activeState.regionsFound],
-          regionToFind: remaining[0],
-          regionsToFind: remaining.slice(1),
-          currentGuessErrors: 0,
-          gameOver: remaining.length === 0,
-        };
-
-        return remaining.length === 0
-          ? finalizeRun({
-              ...nextState,
-              gameOver: true,
-              regionToFind: undefined,
-              regionsToFind: [],
-            })
-          : nextState;
+        return recordCorrectAnswer(activeState, action.region);
       }
 
       if (activeState.currentGuessErrors >= 2) {
@@ -382,7 +362,7 @@ export function gameStateReducer(state: GameState, action: GameAction): GameStat
         gameMode: state.gameMode,
         challengeId: state.challengeId,
         challengeType: state.challengeType,
-        seed: state.challengeId ? state.seed : undefined,
+        seed: replaySeed(state),
         practiceRegions: state.practiceRegions,
         isDailyChallenge: state.isDailyChallenge,
       });
@@ -472,20 +452,21 @@ export function useGameState(
   useEffect(() => {
     if (state.feedback) {
       clearTimeout(feedbackTimer.current);
-      const delay = state.feedback.outcome === 'skip' ? 1600 : 650;
+      const delay = FEEDBACK_DURATION[state.feedback.outcome];
       feedbackTimer.current = setTimeout(clearFeedback, delay);
     }
 
     return () => clearTimeout(feedbackTimer.current);
   }, [state.feedback, clearFeedback]);
 
-  const totalRegions =
-    state.regionsFound.length + state.regionsToFind.length + (state.regionToFind ? 1 : 0);
-  const progress = totalRegions > 0 ? state.regionsFound.length / totalRegions : 0;
-  const durationSecs =
-    state.startTime !== null && state.endTime !== null
-      ? Math.floor((state.endTime - state.startTime) / 1000)
-      : 0;
+  let totalRegions = state.regionsFound.length + state.regionsToFind.length;
+  if (state.regionToFind) totalRegions += 1;
+  let progress = 0;
+  if (totalRegions) progress = state.regionsFound.length / totalRegions;
+  let durationSecs = 0;
+  if (state.startTime !== null && state.endTime !== null) {
+    durationSecs = Math.floor((state.endTime - state.startTime) / 1000);
+  }
 
   return {
     state,

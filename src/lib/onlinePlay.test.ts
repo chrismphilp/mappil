@@ -47,7 +47,8 @@ test('an older deployment can page past 500 scores from one player', async (t) =
       username_redacted: true,
       display_username: null,
     };
-    return Response.json(pages.length === 1 ? Array(500).fill(row) : [{ ...row, player_id: 'two' }]);
+    if (pages.length === 1) return Response.json(Array(500).fill(row));
+    return Response.json([{ ...row, player_id: 'two' }]);
   });
   const result = await fetchLeaderboard('Medium', 'World', 'Quick Play');
   assert.deepEqual(
@@ -65,7 +66,8 @@ test('sharing rejects a server that silently assigns a different seed', async (t
   t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const { seed } = await new Request(input, init).json();
     seeds.push(seed);
-    return Response.json({ id: 'friend:ABCDEF', seed: seeds.length === 1 ? 'different' : seed });
+    if (seeds.length === 1) return Response.json({ id: 'friend:ABCDEF', seed: 'different' });
+    return Response.json({ id: 'friend:ABCDEF', seed });
   });
   const share = () =>
     createFriendChallenge('Player1', Difficulty.MEDIUM, ContinentFilter.WORLD, GameMode.QUICK, 'v2-run');

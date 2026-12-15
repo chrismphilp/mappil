@@ -148,26 +148,21 @@ export async function fetchLeaderboard(
 
   // Compatibility for deployments awaiting the migration. Keep only one row
   // per player while paging, including when one player fills an entire page.
-  const buildQuery = (selectColumns: string, offset: number) => {
+  const filterScores = (selectColumns: string) => {
     let query = supabase.from('scores').select(selectColumns);
+    if (challengeId) return query.eq('challenge_id', challengeId);
 
-    if (challengeId) {
-      query = query.eq('challenge_id', challengeId);
-    } else {
-      query = query.or(
-        'challenge_source.eq.free_play,and(challenge_source.is.null,challenge_id.is.null)',
-      );
-      if (difficulty) {
-        query = query.eq('difficulty', difficulty);
-      }
-      if (continent) {
-        query = query.eq('continent', continent);
-      }
-      if (gameMode) {
-        query = query.eq('game_mode', gameMode);
-      }
-    }
+    query = query.or(
+      'challenge_source.eq.free_play,and(challenge_source.is.null,challenge_id.is.null)',
+    );
+    if (difficulty) query = query.eq('difficulty', difficulty);
+    if (continent) query = query.eq('continent', continent);
+    if (gameMode) query = query.eq('game_mode', gameMode);
+    return query;
+  };
 
+  const buildQuery = (selectColumns: string, offset: number) => {
+    const query = filterScores(selectColumns);
     return query
       .order('score', { ascending: false })
       .order('errors', { ascending: true })
@@ -204,14 +199,12 @@ function buildResult(rows: ScoreEntry[], currentPlayerId: string | undefined, to
     isCurrentPlayer: !!currentPlayerId && entry.player_id === currentPlayerId,
   }));
 
-  const playerIndex = currentPlayerId
-    ? rankedEntries.findIndex((entry) => entry.player_id === currentPlayerId)
-    : -1;
-  const playerEntry = playerIndex >= 0 ? rankedEntries[playerIndex] : null;
-  const playerGap =
-    playerIndex > 0
-      ? buildLeaderboardGap(rankedEntries[playerIndex], rankedEntries[playerIndex - 1])
-      : null;
+  const playerIndex = rankedEntries.findIndex((entry) => entry.isCurrentPlayer);
+  const playerEntry = rankedEntries[playerIndex] ?? null;
+  let playerGap = null;
+  if (playerIndex > 0) {
+    playerGap = buildLeaderboardGap(playerEntry, rankedEntries[playerIndex - 1]);
+  }
 
   return {
     entries: rankedEntries.slice(0, LEADERBOARD_LIMIT),
