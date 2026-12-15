@@ -42,17 +42,28 @@ function decode(stream: Stream, mode: 'ATTRIBUTES' | 'TRIANGLES' | 'INDICES', st
   return bytes.buffer;
 }
 
+function validRegion(region: Region) {
+  if (!region?.name_long || !region.continent || !region.focus) return false;
+  const { lat, lng, width, height } = region.focus;
+  return [region.pop_est, lat, lng, width, height].every(Number.isFinite);
+}
+
 export async function loadMap(signal?: AbortSignal): Promise<WorldMap> {
   if (world) return world;
   const response = await fetch('/data/globe-v1.json', { signal });
   if (!response.ok) throw new Error('Map unavailable');
   const [map]: [PackedMap, void] = await Promise.all([response.json(), MeshoptDecoder.ready]);
   signal?.throwIfAborted();
-  if (!map.regions?.length || map.regions.at(-1)?.end !== map.positions?.count) {
+  if (
+    !Array.isArray(map?.regions) ||
+    !map.regions.length ||
+    !map.regions.every(validRegion) ||
+    map.regions.at(-1)?.end !== map.positions?.count
+  ) {
     throw new Error('Invalid map');
   }
 
-  // Unpack normalized XYZ coordinates. The fourth component is alignment padding.
+  // Unpack normalised XYZ coordinates. The fourth component is alignment padding.
   const packed = new Int16Array(decode(map.positions, 'ATTRIBUTES', 8));
   const positions = new Float32Array(map.positions.count * 3);
   for (let i = 0, j = 0; i < packed.length; i += 4) {
@@ -80,10 +91,31 @@ const POPULATION_THRESHOLDS: Record<Difficulty, number> = {
   [Difficulty.HARD]: 10_000,
 };
 
-export function getFilteredRegions(difficulty: Difficulty, continent?: ContinentFilter): string[] {
-  const { regions } = getMap();
-  const regional = continent && continent !== ContinentFilter.WORLD;
-  const pool = regional ? regions.filter((region) => region.continent === continent) : regions;
-  const filtered = pool.filter((region) => region.pop_est > POPULATION_THRESHOLDS[difficulty]);
-  return (regional && filtered.length < 2 ? pool : filtered).map((region) => region.name_long);
+const OCEANIA_EASY = ['Australia', 'New Zealand', 'Papua New Guinea', 'Fiji', 'Solomon Islands'];
+const OCEANIA_MEDIUM = [...OCEANIA_EASY, 'Vanuatu', 'Samoa', 'Tonga', 'Guam', 'New Caledonia'];
+
+const OCEANIA_POOLS = {
+  [Difficulty.EASY]: OCEANIA_EASY,
+  [Difficulty.MEDIUM]: OCEANIA_MEDIUM,
+};
+
+export function getFilteredRegions(
+  difficulty: Difficulty,
+  continent?: ContinentFilter,
+  legacy = false,
+): string[] {
+  const regions = getMap().regions.filter(
+    (region) => !continent || continent === ContinentFilter.WORLD || region.continent === continent,
+  );
+  const names = regions.map((region) => region.name_long);
+  if (!legacy && continent === ContinentFilter.OCEANIA && difficulty !== Difficulty.HARD) {
+    const pool = OCEANIA_POOLS[difficulty];
+    return names.filter((name) => pool.includes(name));
+  }
+
+  const filtered = regions
+    .filter((f) => f.pop_est > POPULATION_THRESHOLDS[difficulty])
+    .map((f) => f.name_long);
+  if (filtered.length < 2 && continent && continent !== ContinentFilter.WORLD) return names;
+  return filtered;
 }

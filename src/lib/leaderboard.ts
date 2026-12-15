@@ -1,10 +1,12 @@
+import type { ContinentFilter, Difficulty, GameMode } from '../types/game.types';
+import type { ChallengeSource } from './ruleset';
 import { getSupabase } from './supabase';
 import { invokeSupabaseFunction } from './supabaseFunctions';
 import { isMissingSupabaseColumnError } from './supabaseSchemaCompat';
 import { getSafeDisplayUsername } from './usernameModeration';
 
 export const LEADERBOARD_LIMIT = 20;
-const RAW_FETCH_LIMIT = 500;
+const PAGE_SIZE = 500;
 
 export interface ScoreEntry {
   id: string;
@@ -47,12 +49,12 @@ export interface SubmitScoreParams {
   errors: number;
   best_streak: number;
   total_regions: number;
-  difficulty: string;
-  continent: string;
-  game_mode: string;
+  difficulty: Difficulty;
+  continent: ContinentFilter;
+  game_mode: GameMode;
   duration_secs: number;
   challenge_id?: string;
-  challenge_source: string;
+  challenge_source: ChallengeSource;
   ruleset_key: string;
   seed?: string;
   is_daily_challenge?: boolean;
@@ -96,32 +98,6 @@ const LEGACY_LEADERBOARD_SELECT = `
       is_daily_challenge
     `;
 
-type LegacyScoreEntry = Omit<ScoreEntry, 'display_username' | 'username_redacted'>;
-
-function sortEntries(left: ScoreEntry, right: ScoreEntry): number {
-  return (
-    right.score - left.score ||
-    left.errors - right.errors ||
-    left.duration_secs - right.duration_secs ||
-    right.best_streak - left.best_streak ||
-    left.created_at.localeCompare(right.created_at)
-  );
-}
-
-function collapseBestAttempts(entries: ScoreEntry[]): ScoreEntry[] {
-  const bestByPlayer = new Map<string, ScoreEntry>();
-
-  for (const entry of entries) {
-    const identity = entry.player_id || `legacy:${entry.username.trim().toLowerCase()}`;
-
-    if (!bestByPlayer.has(identity)) {
-      bestByPlayer.set(identity, entry);
-    }
-  }
-
-  return Array.from(bestByPlayer.values()).sort(sortEntries);
-}
-
 function buildLeaderboardGap(
   currentEntry: ScoreEntry,
   aboveEntry: ScoreEntry,
@@ -151,91 +127,87 @@ export function getScoreEntryDisplayName(entry: ScoreEntry): string {
   });
 }
 
-function normalizeScoreEntry(entry: ScoreEntry | LegacyScoreEntry): ScoreEntry {
-  return {
-    ...entry,
-    display_username:
-      'display_username' in entry
-        ? (entry.display_username ?? entry.username)
-        : entry.username,
-    username_redacted:
-      'username_redacted' in entry
-        ? (entry.username_redacted ?? false)
-        : false,
-  };
-}
-
 export async function fetchLeaderboard(
-  difficulty?: string,
-  continent?: string,
-  gameMode?: string,
+  difficulty: Difficulty,
+  continent: ContinentFilter,
+  gameMode: GameMode,
   challengeId?: string,
   currentPlayerId?: string,
 ): Promise<LeaderboardResult> {
   const supabase = await getSupabase();
-  const buildQuery = (selectColumns: string) => {
-    let query = supabase.from('scores').select(selectColumns);
+  const standings = await supabase.rpc('leaderboard_standings', {
+    p_difficulty: difficulty,
+    p_continent: continent,
+    p_game_mode: gameMode,
+    p_challenge_id: challengeId ?? null,
+    p_player_id: currentPlayerId ?? null,
+  });
+  if (!standings.error) {
+    const rows = standings.data as (ScoreEntry & { total_players: number })[];
+    return buildResult(rows, currentPlayerId, rows[0]?.total_players ?? 0);
+  }
+  if (!['PGRST202', '42883'].includes(standings.error.code)) throw standings.error;
 
-    if (challengeId) {
-      query = query.eq('challenge_id', challengeId);
-    } else {
-      query = query.or(
-        'challenge_source.eq.free_play,and(challenge_source.is.null,challenge_id.is.null)',
-      );
-      if (difficulty) {
-        query = query.eq('difficulty', difficulty);
-      }
-      if (continent) {
-        query = query.eq('continent', continent);
-      }
-      if (gameMode) {
-        query = query.eq('game_mode', gameMode);
-      }
-    }
+  // Compatibility for deployments awaiting the migration. Keep only one row
+  // per player while paging, including when one player fills an entire page.
+  const filterScores = (selectColumns: string) => {
+    const query = supabase.from('scores').select(selectColumns);
+    if (challengeId) return query.eq('challenge_id', challengeId);
 
+    return query
+      .or('challenge_source.eq.free_play,and(challenge_source.is.null,challenge_id.is.null)')
+      .match({ difficulty, continent, game_mode: gameMode });
+  };
+
+  const buildQuery = (selectColumns: string, offset: number) => {
+    const query = filterScores(selectColumns);
     return query
       .order('score', { ascending: false })
       .order('errors', { ascending: true })
       .order('duration_secs', { ascending: true })
       .order('best_streak', { ascending: false })
       .order('created_at', { ascending: true })
-      .limit(RAW_FETCH_LIMIT);
+      .order('id', { ascending: true })
+      .range(offset, offset + PAGE_SIZE - 1);
   };
 
-  const primaryResult = await buildQuery(LEADERBOARD_SELECT);
-  let scoreRows: (ScoreEntry | LegacyScoreEntry)[] = (primaryResult.data ??
-    []) as unknown as ScoreEntry[];
-  let error = primaryResult.error;
-
-  if (error && isMissingSupabaseColumnError(error, SCORE_MODERATED_COLUMNS)) {
-    const fallbackResult = await buildQuery(LEGACY_LEADERBOARD_SELECT);
-    scoreRows = (fallbackResult.data ?? []) as unknown as LegacyScoreEntry[];
-    error = fallbackResult.error;
+  const best = new Map<string, ScoreEntry>();
+  let columns = LEADERBOARD_SELECT;
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    let page = await buildQuery(columns, offset);
+    if (page.error && isMissingSupabaseColumnError(page.error, SCORE_MODERATED_COLUMNS)) {
+      columns = LEGACY_LEADERBOARD_SELECT;
+      page = await buildQuery(columns, offset);
+    }
+    if (page.error) throw page.error;
+    const rows = page.data as unknown as ScoreEntry[];
+    for (const entry of rows) {
+      const identity = entry.player_id || 'legacy:' + entry.username.trim().toLowerCase();
+      if (!best.has(identity)) best.set(identity, entry);
+    }
+    if (rows.length < PAGE_SIZE) break;
   }
+  return buildResult([...best.values()], currentPlayerId, best.size);
+}
 
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  const rankedEntries = collapseBestAttempts(scoreRows.map(normalizeScoreEntry)).map((entry, index) => ({
+function buildResult(rows: ScoreEntry[], currentPlayerId: string | undefined, totalPlayers: number): LeaderboardResult {
+  const rankedEntries = rows.map((entry, index) => ({
     ...entry,
-    rank: index + 1,
-    isCurrentPlayer: currentPlayerId ? entry.player_id === currentPlayerId : false,
+    rank: entry.rank ?? index + 1,
+    isCurrentPlayer: !!currentPlayerId && entry.player_id === currentPlayerId,
   }));
 
-  const playerIndex = currentPlayerId
-    ? rankedEntries.findIndex((entry) => entry.player_id === currentPlayerId)
-    : -1;
-  const playerEntry = playerIndex >= 0 ? rankedEntries[playerIndex] : null;
-  const playerGap =
-    playerIndex > 0
-      ? buildLeaderboardGap(rankedEntries[playerIndex], rankedEntries[playerIndex - 1])
-      : null;
+  const playerIndex = rankedEntries.findIndex((entry) => entry.isCurrentPlayer);
+  const playerEntry = rankedEntries[playerIndex] ?? null;
+  let playerGap = null;
+  if (playerIndex > 0) {
+    playerGap = buildLeaderboardGap(playerEntry, rankedEntries[playerIndex - 1]);
+  }
 
   return {
     entries: rankedEntries.slice(0, LEADERBOARD_LIMIT),
     playerEntry,
     playerGap,
-    totalPlayers: rankedEntries.length,
+    totalPlayers,
   };
 }

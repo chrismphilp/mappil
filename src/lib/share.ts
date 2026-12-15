@@ -1,29 +1,24 @@
-export async function shareChallengeLink(title: string, text: string, url: string): Promise<boolean> {
-  const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+import { ShareState } from '../types/game.types';
 
-  // On mobile, use native share sheet if available
-  if (isMobile && navigator.share) {
-    try {
-      await navigator.share({
-        title,
-        text,
-        url,
-      });
-      return true;
-    } catch (err) {
-      if ((err as Error).name === 'AbortError') {
-        return false;
-      }
-      // Fallback to clipboard on error
-    }
+export async function shareChallengeLink(title: string, text: string, url: string): Promise<ShareState> {
+  if (!navigator.share || !/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+    return copyLink(text, url);
   }
 
-  // On desktop or if share fails/is missing, copy directly to clipboard
   try {
-    await navigator.clipboard.writeText(`${text} ${url}`);
-    return true;
-  } catch (err) {
-    console.error('Failed to copy text: ', err);
-    return false;
+    await navigator.share({ title, text, url });
+    return ShareState.SHARED;
+  } catch (error) {
+    if ((error as Error).name === 'AbortError') return ShareState.CANCELLED;
+    return copyLink(text, url);
+  }
+}
+
+async function copyLink(text: string, url: string): Promise<ShareState> {
+  try {
+    await navigator.clipboard.writeText(text + ' ' + url);
+    return ShareState.COPIED;
+  } catch {
+    return ShareState.ERROR;
   }
 }

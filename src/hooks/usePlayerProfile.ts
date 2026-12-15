@@ -1,18 +1,19 @@
-import { useCallback, useState } from 'react';
+import { createContext, useContext, useCallback, useEffect, useState } from 'react';
 import {
   clearLocalProgress,
   loadPlayerProfile,
+  isSessionOnly,
   recordCompletedRun,
   updatePlayerUsername,
 } from '../lib/playerProfileStorage';
 
-export function usePlayerProfile() {
+export function useProfileState() {
   const [profile, setProfile] = useState(() => loadPlayerProfile());
 
-  const refreshProfile = useCallback(() => {
-    const nextProfile = loadPlayerProfile();
-    setProfile(nextProfile);
-    return nextProfile;
+  useEffect(() => {
+    const refresh = () => setProfile(loadPlayerProfile());
+    window.addEventListener('storage', refresh);
+    return () => window.removeEventListener('storage', refresh);
   }, []);
 
   const updateUsername = useCallback((username: string) => {
@@ -35,9 +36,17 @@ export function usePlayerProfile() {
 
   return {
     profile,
-    refreshProfile,
+    sessionOnly: isSessionOnly(),
     updateUsername,
     recordRun,
     clearProfile,
   };
+}
+
+export const ProfileContext = createContext<ReturnType<typeof useProfileState> | null>(null);
+
+export function usePlayerProfile() {
+  const context = useContext(ProfileContext);
+  if (!context) throw new Error('Missing player profile');
+  return context;
 }

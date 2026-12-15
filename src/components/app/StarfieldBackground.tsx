@@ -110,7 +110,7 @@ const getTwinkleStyle = (star: TwinkleStar): CSSProperties =>
   }) as CSSProperties;
 
 const StarfieldBackground = ({ paused = false }) => (
-  <div aria-hidden="true" className={paused ? 'starfield-paused' : undefined} style={containerStyle}>
+  <div aria-hidden="true" data-paused={paused} style={containerStyle}>
     <div style={baseLayerStyle} />
     <div className="starfield-background__nebula starfield-background__nebula--primary" style={nebulaPrimaryStyle} />
     <div

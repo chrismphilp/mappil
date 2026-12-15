@@ -34,8 +34,9 @@ export async function serveExport(directory) {
   }
 
   const server = createServer((request, response) => {
-    const path = new URL(request.url, 'http://localhost').pathname;
-    const file = files.get(path.endsWith('/') ? path + 'index.html' : path);
+    let path = new URL(request.url, 'http://localhost').pathname;
+    if (path.endsWith('/')) path += 'index.html';
+    const file = files.get(path);
     if (!file) return response.writeHead(404).end();
     response.writeHead(200, file.headers).end(file.body);
   });

@@ -18,6 +18,7 @@ export interface FriendChallenge {
 
 interface CreateFriendChallengeResponse {
   id: string;
+  seed?: string;
 }
 
 const FRIEND_CHALLENGE_MODERATED_COLUMNS = [
@@ -47,32 +48,12 @@ const LEGACY_FRIEND_CHALLENGE_SELECT = `
       game_mode
     `;
 
-type LegacyFriendChallengeRow = Omit<
-  FriendChallenge,
-  'created_by_display_username' | 'username_redacted'
->;
-
-function normalizeFriendChallenge(
-  challenge: FriendChallenge | LegacyFriendChallengeRow,
-): FriendChallenge {
-  return {
-    ...challenge,
-    created_by_display_username:
-      'created_by_display_username' in challenge
-        ? (challenge.created_by_display_username ?? challenge.created_by_username)
-        : challenge.created_by_username,
-    username_redacted:
-      'username_redacted' in challenge
-        ? (challenge.username_redacted ?? false)
-        : false,
-  };
-}
-
 export async function createFriendChallenge(
   username: string,
   difficulty: Difficulty,
   continent: ContinentFilter,
-  gameMode: GameMode
+  gameMode: GameMode,
+  seed?: string,
 ): Promise<string> {
   const response = await invokeSupabaseFunction<
     CreateFriendChallengeResponse,
@@ -81,6 +62,7 @@ export async function createFriendChallenge(
       difficulty: Difficulty;
       continent: ContinentFilter;
       game_mode: GameMode;
+      seed?: string;
     }
   >(
     'create-friend-challenge',
@@ -89,10 +71,14 @@ export async function createFriendChallenge(
       difficulty,
       continent,
       game_mode: gameMode,
+      seed,
     },
     'Failed to create challenge link.',
   );
 
+  if (seed && seed !== response.seed) {
+    throw new Error('This server cannot yet replay your exact run. Try again later.');
+  }
   return response.id;
 }
 
@@ -102,34 +88,34 @@ export async function getFriendChallenge(id: string): Promise<FriendChallenge | 
     .from('friend_challenges')
     .select(FRIEND_CHALLENGE_SELECT)
     .eq('id', id)
-    .single();
+    .maybeSingle();
 
   if (!primaryResult.error && primaryResult.data) {
-    return normalizeFriendChallenge(primaryResult.data as FriendChallenge);
+    return primaryResult.data as FriendChallenge;
   }
 
+  if (!primaryResult.error) return null;
   if (
     !isMissingSupabaseColumnError(
       primaryResult.error,
       FRIEND_CHALLENGE_MODERATED_COLUMNS,
     )
   ) {
-    return null;
+    throw primaryResult.error;
   }
 
   const fallbackResult = await supabase
     .from('friend_challenges')
     .select(LEGACY_FRIEND_CHALLENGE_SELECT)
     .eq('id', id)
-    .single();
+    .maybeSingle();
 
-  if (fallbackResult.error || !fallbackResult.data) {
+  if (fallbackResult.error) throw fallbackResult.error;
+  if (!fallbackResult.data) {
     return null;
   }
 
-  return normalizeFriendChallenge(
-    fallbackResult.data as LegacyFriendChallengeRow,
-  );
+  return fallbackResult.data as FriendChallenge;
 }
 
 export function getFriendChallengeDisplayName(challenge: FriendChallenge): string {

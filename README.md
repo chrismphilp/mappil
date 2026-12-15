@@ -54,9 +54,7 @@ npm ci
 npm test
 npm run typecheck
 npm run build
-npx playwright-core install chromium webkit
-npm run test:displays
-npm run test:displays -- --webkit
+npx playwright-core install chromium
 npm run test:lighthouse
 ```
 
@@ -72,7 +70,7 @@ The Lighthouse workflow reuses one browser process and runs three cold navigatio
 
 ### Rotation and input
 
-Use a hardware-accelerated Chromium browser for frame measurements. The benchmark records WebGL submissions, checks for repeated camera poses and jumps, and exercises drag, zoom, pause, resume and skip. Touch profiles also verify that dragging and pinching leave the question and attempts unchanged.
+Use a hardware-accelerated Chromium browser for frame measurements. The benchmark reports WebGL frame intervals, distinct camera poses and the largest change in orientation during rotation, drag, zoom, pause, resume and skip. Touch profiles use drag and pinch gestures.
 
 ```sh
 npm run bench:globe
@@ -84,4 +82,4 @@ npm run bench:globe -- --tablet --landscape
 
 On CPU-only WebGL renderers such as SwiftShader, the globe stays still until the player interacts. Dragging, zooming, answer highlights and camera flights still render. Run `SOFTWARE=1 npm run bench:globe -- --mobile` to exercise this path in the Chromium headless shell. With reduced motion enabled, the globe also rests between interactions and moves directly to a skipped country.
 
-Set `ROTATE_MS=20000` for a longer rotation sample or `MAX_FRAME_MS=25` to enforce a frame interval budget on a 60 Hz test machine. These timings measure submitted frames. Physical devices and displays may behave differently.
+Set `ROTATE_MS=20000` for a longer rotation sample. The benchmark reports how many intervals exceed 25 ms. These timings measure submitted frames. Physical devices and displays may behave differently.

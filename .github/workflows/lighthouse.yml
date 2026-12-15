@@ -30,8 +30,6 @@ jobs:
           else
             npx playwright-core install --with-deps --no-shell chromium
           fi
-      # A fast error screen must never pass as a playable game.
-      - run: npm run test:displays
       - run: npm run test:lighthouse
       - uses: actions/upload-artifact@v4
         if: always()

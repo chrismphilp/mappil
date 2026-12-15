@@ -1,7 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { MeshoptEncoder } from 'meshoptimizer/encoder';
 import GeoJsonGeometry from 'three-geojson-geometry';
-import { prepareRegions } from './prepare-regions.mjs';
 
 // The geometry library looks up a browser global even when used in Node.
 globalThis.window = {};
@@ -53,29 +52,35 @@ function borderPaths(ring) {
   let start = 0;
   const paths = [];
   for (let i = 1; i < ring.length; i++) {
-    if (Math.abs(ring[i - 1][0]) === 180 && Math.abs(ring[i][0]) === 180) {
-      if (i - start > 1) paths.push(ring.slice(start, i));
-      start = i;
-    }
+    if (Math.abs(ring[i - 1][0]) !== 180 || Math.abs(ring[i][0]) !== 180) continue;
+    if (i - start > 1) paths.push(ring.slice(start, i));
+    start = i;
   }
-  if (ring.length - start > 1) paths.push(start ? ring.slice(start) : ring);
+  if (ring.length - start < 2) return paths;
+  if (!start) return [ring];
+  paths.push(ring.slice(start));
   return paths;
 }
 
-const map = prepareRegions(
-  JSON.parse(readFileSync('public/data/world.optimized.geo.json', 'utf8')),
-);
+function capResolution(name) {
+  if (ULTRA_PRECISION_CAP_COUNTRIES.has(name)) return 1;
+  if (HIGH_PRECISION_CAP_COUNTRIES.has(name)) return 2;
+  return 5;
+}
+
+function polygonParts(geometry) {
+  if (geometry.type === 'Polygon') return [geometry.coordinates];
+  return geometry.coordinates;
+}
+
+// The checked-in GeoJSON already includes the simplified coastline and camera targets.
+const map = JSON.parse(readFileSync('public/data/world.optimized.geo.json', 'utf8'));
 const positions = [];
 const triangles = [];
 const lines = [];
 
 const regions = map.features.map(({ geometry, properties }) => {
-  const name = properties.name_long;
-  const resolution = ULTRA_PRECISION_CAP_COUNTRIES.has(name)
-    ? 1
-    : HIGH_PRECISION_CAP_COUNTRIES.has(name)
-      ? 2
-      : 5;
+  const resolution = capResolution(properties.name_long);
   // Share the land and border positions within each country. Countries need
   // separate vertex ranges so recolouring one never bleeds into its neighbour.
   const vertices = new Map();
@@ -97,8 +102,7 @@ const regions = map.features.map(({ geometry, properties }) => {
     for (const i of mesh.index.array) indices.push(local[i]);
     mesh.dispose();
   }
-  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
-  for (const coords of polygons) {
+  for (const coords of polygonParts(geometry)) {
     append(new ConicPolygonGeometry(coords, 0, 1, false, true, false, resolution), triangles);
     append(
       new GeoJsonGeometry(

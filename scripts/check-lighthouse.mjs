@@ -14,23 +14,26 @@ const profileDir = await mkdtemp(join(tmpdir(), 'mappil-lighthouse-'));
 const server = await serveExport('out');
 let browser;
 const failures = [];
+const budgets = {
+  mobile: { performance: 85, blockingTime: 600, flags: [] },
+  desktop: { performance: 90, blockingTime: 300, flags: ['--preset=desktop'] },
+};
+
 const median = (values) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
 try {
   // Measure cold navigations in one browser. Lighthouse clears storage and
   // cache between runs. Repeated browser launches also measure driver startup.
+  const args = ['--remote-debugging-port=0', '--enable-unsafe-swiftshader'];
+  if (process.env.SOFTWARE) args.push('--use-angle=swiftshader');
   browser = await chromium.launchPersistentContext(profileDir, {
     channel: 'chromium',
     executablePath: process.env.CHROME_PATH,
-    args: [
-      '--remote-debugging-port=0',
-      '--enable-unsafe-swiftshader',
-      ...(process.env.SOFTWARE ? ['--use-angle=swiftshader'] : []),
-    ],
+    args,
   });
   const [port] = (await readFile(join(profileDir, 'DevToolsActivePort'), 'utf8')).split('\n');
   for (const path of ['/', '/play/', '/world-map-quiz/']) {
-    for (const profile of ['mobile', 'desktop']) {
+    for (const [profile, budget] of Object.entries(budgets)) {
       const scores = [],
         blocking = [];
       for (let i = 1; i <= 3; i++) {
@@ -43,7 +46,7 @@ try {
           '--output-path=' + file,
           '--port=' + port,
           '--only-categories=performance,accessibility,best-practices,seo',
-          ...(profile === 'desktop' ? ['--preset=desktop'] : []),
+          ...budget.flags,
         ]);
         const report = JSON.parse(await readFile(file, 'utf8'));
         if (report.runtimeError) throw new Error(report.runtimeError.message);
@@ -71,7 +74,7 @@ try {
       const score = median(scores);
       const tbt = Math.round(median(blocking));
       console.log(path, profile, 'median performance', score, 'blocking time', tbt, 'ms');
-      if (score < (profile === 'mobile' ? 85 : 90) || tbt > (profile === 'mobile' ? 600 : 300))
+      if (score < budget.performance || tbt > budget.blockingTime)
         failures.push(path + ' ' + profile + ' exceeded startup budget');
     }
   }

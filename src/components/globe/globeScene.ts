@@ -11,6 +11,8 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { WorldMap } from '../../data/maps';
+import type { FeedbackState } from '../../types/game.types';
+import { getAnswerView } from './answerView';
 import { createRegionLayer } from './regionLayer';
 
 const RADIUS = 100;
@@ -22,7 +24,7 @@ export function createGlobeScene(
   onReady: (software: boolean) => void,
 ) {
   const renderer = new WebGLRenderer({ canvas, alpha: true, powerPreference: 'high-performance' });
-  // CPU rasterizers can spend longer drawing each idle frame than processing
+  // CPU rasterisers can spend longer drawing each idle frame than processing
   // input. Keep the same mesh and controls, but only draw on demand there.
   const gl = renderer.getContext();
   const debug = gl.getExtension('WEBGL_debug_renderer_info');
@@ -39,8 +41,7 @@ export function createGlobeScene(
   controls.minDistance = RADIUS * 1.01;
   controls.maxDistance = RADIUS * 5;
   controls.autoRotateSpeed = 0.4;
-  controls.rotateSpeed = 0.5;
-  controls.zoomSpeed = 0.6;
+  controls.dampingFactor = 0.1;
   const scene = new Scene();
   const earth = new SphereGeometry(RADIUS, 128, 80);
   const ocean = new Mesh(earth, new MeshBasicMaterial({ color: '#0b1426' }));
@@ -90,22 +91,30 @@ export function createGlobeScene(
     const height = canvas.clientHeight;
     if (!width || !height) return;
     const coarse = window.matchMedia('(pointer: coarse)').matches;
-    const ratio = Math.min(
-      window.devicePixelRatio || 1,
-      software || width < 768 || coarse ? 1 : 1.5,
-    );
-    renderer.setDrawingBufferSize(width, height, ratio);
+    let maxRatio = 1.5;
+    if (software || width < 768 || coarse) maxRatio = 1;
+    const ratio = Math.min(window.devicePixelRatio || 1, maxRatio);
     camera.aspect = width / height;
-    // Change only projection on tall screens, preserving the orbit and pinch distance.
     camera.zoom = Math.min(1, camera.aspect / 0.7);
     camera.updateProjectionMatrix();
+    renderer.setDrawingBufferSize(width, height, ratio);
+    // Resizing clears the drawing buffer. Repaint the current pose even behind a dialog.
+    if (ready) renderer.render(scene, camera);
+  }
+
+  // A fixed drag speed would cross several countries at close range.
+  function adjustSensitivity() {
+    const altitude = Math.max(0.01, camera.position.length() / RADIUS - 1);
+    controls.rotateSpeed = altitude * 0.3;
+    controls.zoomSpeed = Math.sqrt(altitude) * 0.5;
     requestFrame();
   }
 
   function draw(now: number) {
     frame = 0;
     if (paused || document.hidden) return;
-    const dt = previous ? Math.min((now - previous) / 1000, 0.05) : 0;
+    let dt = 0;
+    if (previous) dt = Math.min((now - previous) / 1000, 0.05);
     previous = now;
     flight?.(now);
     const animate = !software && !reducedMotion.matches;
@@ -136,34 +145,41 @@ export function createGlobeScene(
     flight = undefined;
   }
 
-  function focus(name: string) {
-    const target = map.regions.find((region) => region.name_long === name)?.focus;
-    if (!target || paused || document.hidden) return;
-    const { lat, lng, width, height } = target;
-    const extent = Math.max(height, width / camera.aspect);
-    const altitude = Math.min(1.7, Math.max(0.14, extent * 0.045) * camera.zoom);
+  function focus(feedback: FeedbackState) {
+    if (paused || document.hidden) return;
     const start = new Spherical().setFromVector3(camera.position);
+    const target = getAnswerView(
+      { lat: 90 - start.phi / DEG, lng: start.theta / DEG, altitude: start.radius / RADIUS - 1 },
+      feedback,
+      camera,
+      map,
+    );
+    if (!target) return;
     // Take the shorter arc across the antimeridian.
-    const delta = ((lng * DEG - start.theta + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
+    const delta = ((target.lng * DEG - start.theta + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
     const startTime = performance.now();
-    requestFrame();
+    let duration = 500;
+    if (feedback.outcome === 'skip') duration = 950;
     flight = (now) => {
-      const t = reducedMotion.matches ? 1 : Math.min(1, Math.max(0, (now - startTime) / 950));
+      let t = Math.min(1, Math.max(0, (now - startTime) / duration));
+      if (reducedMotion.matches) t = 1;
       const blend = t * t * (3 - 2 * t);
       camera.position.setFromSphericalCoords(
-        start.radius + (RADIUS * (1 + altitude) - start.radius) * blend,
-        start.phi + ((90 - lat) * DEG - start.phi) * blend,
+        start.radius + (RADIUS * (1 + target.altitude) - start.radius) * blend,
+        start.phi + ((90 - target.lat) * DEG - start.phi) * blend,
         start.theta + delta * blend,
       );
       if (t === 1) stopFlight();
     };
+    requestFrame();
   }
 
   resize();
+  adjustSensitivity();
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', sync);
   controls.addEventListener('start', stopFlight);
-  controls.addEventListener('change', requestFrame);
+  controls.addEventListener('change', adjustSensitivity);
   reducedMotion.addEventListener('change', requestFrame);
   return {
     focus,
@@ -182,7 +198,7 @@ export function createGlobeScene(
       document.removeEventListener('visibilitychange', sync);
       window.removeEventListener('resize', resize);
       controls.removeEventListener('start', stopFlight);
-      controls.removeEventListener('change', requestFrame);
+      controls.removeEventListener('change', adjustSensitivity);
       reducedMotion.removeEventListener('change', requestFrame);
       controls.dispose();
       layer.dispose();

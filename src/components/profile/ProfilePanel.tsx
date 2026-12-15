@@ -62,6 +62,10 @@ function getRulesetCtaLabel(ruleset: RulesetReference): string | null {
 }
 
 function RulesetBestCard({ best }: { best: RulesetBest }) {
+  let runLabel = 'runs';
+  if (best.totalRuns === 1) runLabel = 'run';
+  let cleanTime = '—';
+  if (best.fastestCleanClearSecs !== null) cleanTime = formatDuration(best.fastestCleanClearSecs);
   const replayHref = getRulesetHref(best.ruleset);
   const replayLabel = getRulesetCtaLabel(best.ruleset);
 
@@ -76,7 +80,7 @@ function RulesetBestCard({ best }: { best: RulesetBest }) {
             {describeRuleset(best.ruleset)}
           </h3>
           <p className="mt-2 text-sm text-slate-400">
-            {best.totalRuns} run{best.totalRuns === 1 ? '' : 's'} recorded
+            {best.totalRuns} {runLabel} recorded
           </p>
         </div>
         {replayHref && replayLabel && (
@@ -105,7 +109,7 @@ function RulesetBestCard({ best }: { best: RulesetBest }) {
         <div className="rounded-2xl border border-white/5 bg-slate-950/45 p-3">
           <div className="text-[10px] uppercase tracking-[0.24em] text-slate-500">Fastest Clean</div>
           <div className="mt-1 text-xl font-bold text-fuchsia-300">
-            {best.fastestCleanClearSecs === null ? '—' : formatDuration(best.fastestCleanClearSecs)}
+            {cleanTime}
           </div>
         </div>
       </div>
@@ -167,17 +171,178 @@ function RecentRunCard({ run }: { run: RunRecord }) {
   );
 }
 
-const ProfilePanel: FC<ProfilePanelProps> = ({ open, onClose }) => {
-  const { isMobile } = useIsMobileViewport();
-  const { profile, refreshProfile, clearProfile } = usePlayerProfile();
+function panelAnimation(mobile: boolean) {
+  if (mobile) return { hidden: { y: '100%' }, visible: { y: 0 } };
+  return { hidden: { y: 28, opacity: 0, scale: 0.98 }, visible: { y: 0, opacity: 1, scale: 1 } };
+}
 
-  useEffect(() => {
-    if (!open) {
-      return;
+function cardGrid(count: number) {
+  if (count > 1) return 'grid gap-4 md:grid-cols-2';
+  return 'grid max-w-2xl gap-4';
+}
+
+function FavouriteRuleset({ favouriteRuleset }: { favouriteRuleset: RulesetBest | null }) {
+  if (!favouriteRuleset) {
+    return (
+      <p className="mt-3 text-sm text-slate-400">
+        Your favourite ruleset will appear after you build up a few runs.
+      </p>
+    );
+  }
+
+  const href = getRulesetHref(favouriteRuleset.ruleset);
+  const label = getRulesetCtaLabel(favouriteRuleset.ruleset);
+  return (
+    <>
+      <h3 className="mt-3 text-xl font-semibold text-white">
+        {describeRuleset(favouriteRuleset.ruleset)}
+      </h3>
+      <p className="mt-2 text-sm text-slate-400">
+        {favouriteRuleset.totalRuns} runs • best {favouriteRuleset.highestScore} pts • fewest errors {favouriteRuleset.fewestErrors}
+      </p>
+      {href && label && (
+        <a
+          href={href}
+          className="mt-4 inline-flex rounded-full border border-cyan-400/20 bg-cyan-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.22em] text-cyan-100 transition-colors hover:bg-cyan-500/20"
+        >
+          {label}
+        </a>
+      )}
+    </>
+  );
+}
+
+function LatestHighlight({ latestHighlight }: { latestHighlight: RunRecord | null }) {
+  if (!latestHighlight) {
+    return (
+      <p className="mt-3 text-sm text-slate-400">
+        New-best moments will show up here once you start beating your own marks.
+      </p>
+    );
+  }
+
+  return (
+    <>
+      <h3 className="mt-3 text-xl font-semibold text-white">
+        {describeRuleset(latestHighlight.ruleset)}
+      </h3>
+      <p className="mt-2 text-sm text-slate-400">
+        {latestHighlight.score} pts • {latestHighlight.errors} errors • {formatDuration(latestHighlight.durationSecs)}
+      </p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {latestHighlight.personalBestFlags.map((flag) => (
+          <span
+            key={`highlight-${flag}`}
+            className="rounded-full border border-emerald-400/18 bg-emerald-500/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-100"
+          >
+            {PERSONAL_BEST_TAGS[flag]}
+          </span>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function ProfileHistory() {
+  const { profile } = usePlayerProfile();
+  const rulesetBests = useMemo(
+    () =>
+      Object.values(profile.personalBests).sort(
+        (a, b) =>
+          b.totalRuns - a.totalRuns ||
+          Date.parse(b.updatedAt) - Date.parse(a.updatedAt) ||
+          a.ruleset.key.localeCompare(b.ruleset.key),
+      ),
+    [profile.personalBests],
+  );
+  const favouriteRuleset = useMemo(() => {
+    if (!profile.summary.favoriteRulesetKey) {
+      return null;
     }
 
-    refreshProfile();
-  }, [open, refreshProfile]);
+    return profile.personalBests[profile.summary.favoriteRulesetKey] ?? null;
+  }, [profile.personalBests, profile.summary.favoriteRulesetKey]);
+  const latestHighlight = useMemo(
+    () => profile.recentRuns.find((run) => run.personalBestFlags.length > 0) ?? null,
+    [profile.recentRuns],
+  );
+
+  if (profile.summary.totalRuns === 0) {
+    return (
+      <section className="rounded-4xl border border-white/8 bg-slate-900/55 px-6 py-10 text-center">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-cyan-400/16 bg-cyan-500/10 text-cyan-100">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M12 2v20" />
+            <path d="M2 12h20" />
+          </svg>
+        </div>
+        <h3 className="mt-5 text-2xl font-bold text-white">No progress yet</h3>
+        <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-slate-400 sm:text-base">
+          Finish a run and this panel will start tracking your recent boards, ruleset bests, and replay targets.
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <>
+      <section className="grid gap-4 lg:grid-cols-[1.06fr_0.94fr]">
+        <div className="rounded-[1.75rem] border border-white/8 bg-slate-900/55 p-5">
+          <div className="text-[10px] uppercase tracking-[0.24em] text-slate-500">
+            Favourite Ruleset
+          </div>
+          <FavouriteRuleset favouriteRuleset={favouriteRuleset} />
+        </div>
+
+        <div className="rounded-[1.75rem] border border-white/8 bg-slate-900/55 p-5">
+          <div className="text-[10px] uppercase tracking-[0.24em] text-slate-500">
+            Latest Highlight
+          </div>
+          <LatestHighlight latestHighlight={latestHighlight} />
+        </div>
+      </section>
+
+      <section className="space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[10px] uppercase tracking-[0.24em] text-slate-500">
+              Ruleset Bests
+            </div>
+            <h3 className="mt-2 text-2xl font-bold text-white">
+              The boards you are improving on
+            </h3>
+          </div>
+        </div>
+        <div className={cardGrid(rulesetBests.length)}>
+          {rulesetBests.map((best) => (
+            <RulesetBestCard key={best.ruleset.key} best={best} />
+          ))}
+        </div>
+      </section>
+
+      <section className="space-y-4">
+        <div>
+          <div className="text-[10px] uppercase tracking-[0.24em] text-slate-500">
+            Recent Runs
+          </div>
+          <h3 className="mt-2 text-2xl font-bold text-white">
+            Latest boards on this device
+          </h3>
+        </div>
+        <div className={cardGrid(profile.recentRuns.length)}>
+          {profile.recentRuns.map((run) => (
+            <RecentRunCard key={run.id} run={run} />
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
+const ProfilePanel: FC<ProfilePanelProps> = ({ open, onClose }) => {
+  const { isMobile } = useIsMobileViewport();
+  const animation = panelAnimation(isMobile);
+  const { profile, clearProfile } = usePlayerProfile();
 
   useEffect(() => {
     if (!open || typeof document === 'undefined') {
@@ -195,30 +360,6 @@ const ProfilePanel: FC<ProfilePanelProps> = ({ open, onClose }) => {
       document.body.style.overflow = previousBodyOverflow;
     };
   }, [open]);
-
-  const rulesetBests = useMemo(
-    () =>
-      Object.values(profile.personalBests).sort(
-        (a, b) =>
-          b.totalRuns - a.totalRuns ||
-          Date.parse(b.updatedAt) - Date.parse(a.updatedAt) ||
-          a.ruleset.key.localeCompare(b.ruleset.key),
-      ),
-    [profile.personalBests],
-  );
-  const favoriteRuleset = useMemo(() => {
-    if (!profile.summary.favoriteRulesetKey) {
-      return null;
-    }
-
-    return profile.personalBests[profile.summary.favoriteRulesetKey] ?? null;
-  }, [profile.personalBests, profile.summary.favoriteRulesetKey]);
-  const latestHighlight = useMemo(
-    () => profile.recentRuns.find((run) => run.personalBestFlags.length > 0) ?? null,
-    [profile.recentRuns],
-  );
-  const hasMultipleRulesetBests = rulesetBests.length > 1;
-  const hasMultipleRecentRuns = profile.recentRuns.length > 1;
 
   const handleClearProgress = () => {
     if (!window.confirm('Clear your local progress and personal bests on this device?')) {
@@ -247,9 +388,9 @@ const ProfilePanel: FC<ProfilePanelProps> = ({ open, onClose }) => {
             }}
           >
             <motion.div
-              initial={isMobile ? { y: '100%' } : { y: 28, opacity: 0, scale: 0.98 }}
-              animate={isMobile ? { y: 0 } : { y: 0, opacity: 1, scale: 1 }}
-              exit={isMobile ? { y: '100%' } : { y: 28, opacity: 0, scale: 0.98 }}
+              initial={animation.hidden}
+              animate={animation.visible}
+              exit={animation.hidden}
               transition={{ type: 'spring', stiffness: 280, damping: 30 }}
               className="relative flex h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-4xl border border-white/10 bg-[radial-gradient(circle_at_top,rgba(34,211,238,0.14),transparent_24%),linear-gradient(180deg,rgba(15,23,42,0.98),rgba(2,6,23,0.98))] shadow-[0_30px_120px_rgba(2,6,23,0.55)] sm:h-[min(88dvh,54rem)] sm:rounded-4xl"
             >
@@ -317,122 +458,13 @@ const ProfilePanel: FC<ProfilePanelProps> = ({ open, onClose }) => {
                       <div className="rounded-2xl border border-white/6 bg-slate-950/35 p-4">
                         <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">Tracked Rulesets</div>
                         <div className="mt-2 text-sm font-semibold text-white">
-                          {rulesetBests.length}
+                          {Object.keys(profile.personalBests).length}
                         </div>
                       </div>
                     </div>
                   </section>
 
-                  {profile.summary.totalRuns === 0 ? (
-                    <section className="rounded-4xl border border-white/8 bg-slate-900/55 px-6 py-10 text-center">
-                      <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-cyan-400/16 bg-cyan-500/10 text-cyan-100">
-                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M12 2v20" />
-                          <path d="M2 12h20" />
-                        </svg>
-                      </div>
-                      <h3 className="mt-5 text-2xl font-bold text-white">No progress yet</h3>
-                      <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-slate-400 sm:text-base">
-                        Finish a run and this panel will start tracking your recent boards, ruleset bests, and replay targets.
-                      </p>
-                    </section>
-                  ) : (
-                    <>
-                      <section className="grid gap-4 lg:grid-cols-[1.06fr_0.94fr]">
-                        <div className="rounded-[1.75rem] border border-white/8 bg-slate-900/55 p-5">
-                          <div className="text-[10px] uppercase tracking-[0.24em] text-slate-500">
-                            Favorite Ruleset
-                          </div>
-                          {favoriteRuleset ? (
-                            <>
-                              <h3 className="mt-3 text-xl font-semibold text-white">
-                                {describeRuleset(favoriteRuleset.ruleset)}
-                              </h3>
-                              <p className="mt-2 text-sm text-slate-400">
-                                {favoriteRuleset.totalRuns} runs • best {favoriteRuleset.highestScore} pts • fewest errors {favoriteRuleset.fewestErrors}
-                              </p>
-                              {getRulesetHref(favoriteRuleset.ruleset) && getRulesetCtaLabel(favoriteRuleset.ruleset) && (
-                                <a
-                                  href={getRulesetHref(favoriteRuleset.ruleset)!}
-                                  className="mt-4 inline-flex rounded-full border border-cyan-400/20 bg-cyan-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.22em] text-cyan-100 transition-colors hover:bg-cyan-500/20"
-                                >
-                                  {getRulesetCtaLabel(favoriteRuleset.ruleset)}
-                                </a>
-                              )}
-                            </>
-                          ) : (
-                            <p className="mt-3 text-sm text-slate-400">
-                              Your favorite ruleset will appear after you build up a few runs.
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="rounded-[1.75rem] border border-white/8 bg-slate-900/55 p-5">
-                          <div className="text-[10px] uppercase tracking-[0.24em] text-slate-500">
-                            Latest Highlight
-                          </div>
-                          {latestHighlight ? (
-                            <>
-                              <h3 className="mt-3 text-xl font-semibold text-white">
-                                {describeRuleset(latestHighlight.ruleset)}
-                              </h3>
-                              <p className="mt-2 text-sm text-slate-400">
-                                {latestHighlight.score} pts • {latestHighlight.errors} errors • {formatDuration(latestHighlight.durationSecs)}
-                              </p>
-                              <div className="mt-4 flex flex-wrap gap-2">
-                                {latestHighlight.personalBestFlags.map((flag) => (
-                                  <span
-                                    key={`highlight-${flag}`}
-                                    className="rounded-full border border-emerald-400/18 bg-emerald-500/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-100"
-                                  >
-                                    {PERSONAL_BEST_TAGS[flag]}
-                                  </span>
-                                ))}
-                              </div>
-                            </>
-                          ) : (
-                            <p className="mt-3 text-sm text-slate-400">
-                              New-best moments will show up here once you start beating your own marks.
-                            </p>
-                          )}
-                        </div>
-                      </section>
-
-                      <section className="space-y-4">
-                        <div className="flex items-center justify-between gap-3">
-                          <div>
-                            <div className="text-[10px] uppercase tracking-[0.24em] text-slate-500">
-                              Ruleset Bests
-                            </div>
-                            <h3 className="mt-2 text-2xl font-bold text-white">
-                              The boards you are improving on
-                            </h3>
-                          </div>
-                        </div>
-                        <div className={hasMultipleRulesetBests ? 'grid gap-4 md:grid-cols-2' : 'grid max-w-2xl gap-4'}>
-                          {rulesetBests.map((best) => (
-                            <RulesetBestCard key={best.ruleset.key} best={best} />
-                          ))}
-                        </div>
-                      </section>
-
-                      <section className="space-y-4">
-                        <div>
-                          <div className="text-[10px] uppercase tracking-[0.24em] text-slate-500">
-                            Recent Runs
-                          </div>
-                          <h3 className="mt-2 text-2xl font-bold text-white">
-                            Latest boards on this device
-                          </h3>
-                        </div>
-                        <div className={hasMultipleRecentRuns ? 'grid gap-4 md:grid-cols-2' : 'grid max-w-2xl gap-4'}>
-                          {profile.recentRuns.map((run) => (
-                            <RecentRunCard key={run.id} run={run} />
-                          ))}
-                        </div>
-                      </section>
-                    </>
-                  )}
+                  <ProfileHistory />
 
                   <section className="rounded-[1.75rem] border border-white/8 bg-slate-900/55 p-5">
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

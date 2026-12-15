@@ -33,10 +33,10 @@ export function createRegionLayer(map: WorldMap, radius: number) {
     name,
     end,
     start: map.regions[index - 1]?.end ?? 0,
-    color: null as Color | null,
+    colour: null as Color | null,
   }));
-  const colors = new BufferAttribute(new Float32Array(vertexCount * 4), 4);
-  surface.setAttribute('color', colors);
+  const colours = new BufferAttribute(new Float32Array(vertexCount * 4), 4);
+  surface.setAttribute('color', colours);
   const material = new MeshBasicMaterial({
     vertexColors: true,
     side: DoubleSide,
@@ -76,18 +76,22 @@ export function createRegionLayer(map: WorldMap, radius: number) {
     return regions.find((r) => vertex >= r.start && vertex < r.end)?.name;
   }
 
-  function update(completed: string[], skippedRegion: string | null) {
+  function update(completed: string[], misses: string[]) {
     const answered = new Set(completed);
+    const missed = new Set(misses);
     for (const region of regions) {
-      const color =
-        skippedRegion === region.name ? skipped : answered.has(region.name) ? found : land;
-      if (color === region.color) continue;
-      region.color = color;
+      let colour = land;
+      if (answered.has(region.name)) colour = found;
+      if (missed.has(region.name)) colour = skipped;
+      if (colour === region.colour) continue;
+      region.colour = colour;
+      let opacity = 0.85;
+      if (colour === land) opacity = 0.6;
       for (let i = region.start; i < region.end; i++) {
-        colors.setXYZW(i, color.r, color.g, color.b, color === land ? 0.6 : 0.85);
+        colours.setXYZW(i, colour.r, colour.g, colour.b, opacity);
       }
-      colors.addUpdateRange(region.start * 4, (region.end - region.start) * 4);
-      colors.needsUpdate = true;
+      colours.addUpdateRange(region.start * 4, (region.end - region.start) * 4);
+      colours.needsUpdate = true;
     }
   }
 

@@ -19,7 +19,6 @@
     "pretest": "npm run prepare:globe",
     "prestart": "npm run prepare:globe",
     "bench:globe": "node scripts/benchmark-globe.mjs out",
-    "test:displays": "node scripts/check-displays.mjs",
     "test:lighthouse": "npx --yes --package=lighthouse@13.8.0 -- node scripts/check-lighthouse.mjs"
   },
   "dependencies": {

@@ -20,8 +20,7 @@ async function parseFunctionError(
   error: unknown,
   fallbackMessage: string,
 ): Promise<{ code?: string; message: string }> {
-  const { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } =
-    await import('@supabase/supabase-js');
+  const { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } = await import('@supabase/supabase-js');
   if (error instanceof FunctionsHttpError) {
     try {
       const payload = (await error.context.json()) as FunctionErrorPayload;
@@ -56,7 +55,11 @@ async function parseFunctionError(
 export async function invokeSupabaseFunction<
   TResponse,
   TBody extends object = Record<string, unknown>,
->(functionName: string, body: TBody, fallbackMessage: string): Promise<TResponse> {
+>(
+  functionName: string,
+  body: TBody,
+  fallbackMessage: string,
+): Promise<TResponse> {
   const supabase = await getSupabase();
   const { data, error } = await supabase.functions.invoke(functionName, {
     body: body as Record<string, unknown>,

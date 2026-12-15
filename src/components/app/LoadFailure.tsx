@@ -27,6 +27,7 @@ export class LoadBoundary extends Component<{ children: ReactNode; message: stri
     return { failed: true };
   }
   render() {
-    return this.state.failed ? <LoadFailure message={this.props.message} /> : this.props.children;
+    if (this.state.failed) return <LoadFailure message={this.props.message} />;
+    return this.props.children;
   }
 }

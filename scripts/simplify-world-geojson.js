@@ -96,7 +96,7 @@ function mergeOriginalGeometry(originalData, optimizedData) {
   };
 }
 
-function main() {
+async function main() {
   execFileSync(
     'npx',
     [
@@ -135,7 +135,8 @@ function main() {
     const optimizedData = JSON.parse(fs.readFileSync(TEMP_OUTPUT_PATH, 'utf8'));
     const mergedData = mergeOriginalGeometry(originalData, optimizedData);
 
-    fs.writeFileSync(OUTPUT_PATH, JSON.stringify(mergedData));
+    const { prepareRegions } = await import('./prepare-regions.mjs');
+    fs.writeFileSync(OUTPUT_PATH, JSON.stringify(prepareRegions(mergedData)));
   } finally {
     if (fs.existsSync(CLEANED_INPUT_PATH)) {
       fs.unlinkSync(CLEANED_INPUT_PATH);

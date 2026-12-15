@@ -22,10 +22,10 @@ export async function getSupabase(): Promise<SupabaseClient> {
     throw new Error(SUPABASE_UNAVAILABLE_MESSAGE);
   }
 
-  if (!supabaseClient) {
-    const { createClient } = await import('@supabase/supabase-js');
-    supabaseClient ??= createClient(supabaseUrl, supabaseAnonKey);
-  }
+  if (supabaseClient) return supabaseClient;
 
+  const { createClient } = await import('@supabase/supabase-js');
+  // Another caller may have created the client while the SDK was loading.
+  supabaseClient ??= createClient(supabaseUrl, supabaseAnonKey);
   return supabaseClient;
 }

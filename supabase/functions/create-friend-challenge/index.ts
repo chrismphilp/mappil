@@ -7,6 +7,7 @@ import {
 } from '../_shared/usernameModeration.ts';
 
 const SHORT_ID_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const RUN_SEED = /^v2-[a-zA-Z0-9_-]{1,64}$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -29,6 +30,15 @@ function generateShortId(length = 6): string {
   return Array.from(bytes, (byte) => SHORT_ID_CHARS[byte % SHORT_ID_CHARS.length]).join('');
 }
 
+// New challenges use the current pool. Unversioned seeds belong to legacy replays.
+function readRunSeed(value: unknown): string {
+  if (value === undefined) return 'v2-' + generateShortId();
+  if (typeof value !== 'string' || !RUN_SEED.test(value)) {
+    throw new HttpError(400, 'invalid_request', 'Invalid run seed.');
+  }
+  return value;
+}
+
 Deno.serve(async (request) => {
   const optionsResponse = handleOptions(request);
   if (optionsResponse) {
@@ -45,6 +55,7 @@ Deno.serve(async (request) => {
       throw new HttpError(400, 'invalid_request', 'Request body must be a JSON object.');
     }
 
+    const seed = readRunSeed(body.seed);
     const supabase = getAdminClient();
     const blockedRules = await loadBlockedUsernameRules(supabase);
     const usernameValidation = validateUsername(readRequiredString(body, 'username'), {
@@ -60,7 +71,6 @@ Deno.serve(async (request) => {
     }
 
     const challengeId = `friend:${generateShortId()}`;
-    const seed = generateShortId();
     const basePayload = {
       id: challengeId,
       created_by_username: usernameValidation.normalized,
@@ -86,7 +96,7 @@ Deno.serve(async (request) => {
       throw new HttpError(500, 'insert_failed', 'Failed to create challenge link.');
     }
 
-    return jsonResponse({ id: challengeId }, 201);
+    return jsonResponse({ id: challengeId, seed }, 201);
   } catch (error) {
     if (error instanceof HttpError) {
       return jsonError(error);

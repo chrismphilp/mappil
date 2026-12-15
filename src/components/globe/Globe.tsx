@@ -1,17 +1,28 @@
 import { memo, useCallback, useEffect, useRef, type PointerEvent } from 'react';
 import { getMap } from '../../data/maps';
+import type { FeedbackState } from '../../types/game.types';
 import { createGlobeScene } from './globeScene';
+import { positionRegionLabel } from './positionRegionLabel';
 
 interface GlobeProps {
   regionsFound: string[];
-  flyToRegion: string | null;
+  skippedRegions: string[];
+  feedback: FeedbackState | null;
   paused: boolean;
   onRegionClick: (region: string) => void;
   onReady: (software: boolean) => void;
   onError: () => void;
 }
 
-function Globe({ regionsFound, flyToRegion, paused, onRegionClick, onReady, onError }: GlobeProps) {
+function Globe({
+  regionsFound,
+  skippedRegions,
+  feedback,
+  paused,
+  onRegionClick,
+  onReady,
+  onError,
+}: GlobeProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<ReturnType<typeof createGlobeScene> | undefined>(undefined);
   const label = useRef<HTMLDivElement>(null);
@@ -26,26 +37,29 @@ function Globe({ regionsFound, flyToRegion, paused, onRegionClick, onReady, onEr
     const element = canvas.current!;
     const view = createGlobeScene(element, getMap(), onReady);
     element.addEventListener('webglcontextlost', onError);
+    window.addEventListener('resize', hideLabel);
     scene.current = view;
     return () => {
+      window.removeEventListener('resize', hideLabel);
       element.removeEventListener('webglcontextlost', onError);
       view.dispose();
       scene.current = undefined;
     };
-  }, [onReady, onError]);
+  }, [onReady, onError, hideLabel]);
 
   useEffect(() => {
     scene.current?.setPaused(paused);
   }, [paused, onReady, onError]);
 
   useEffect(() => {
-    scene.current?.update(regionsFound, flyToRegion);
-  }, [regionsFound, flyToRegion, onReady, onError]);
+    scene.current?.update(regionsFound, skippedRegions);
+  }, [regionsFound, skippedRegions, onReady, onError]);
 
   useEffect(() => {
-    if (flyToRegion) scene.current?.focus(flyToRegion);
-    return () => scene.current?.stopFlight();
-  }, [flyToRegion, onReady, onError]);
+    const view = scene.current;
+    if (feedback) view?.focus(feedback);
+    return () => view?.stopFlight();
+  }, [feedback, onReady, onError]);
 
   const touchIds = useRef(new Set<number>());
   const down = useRef<{ id: number; x: number; y: number; time: number } | null>(null);
@@ -60,17 +74,16 @@ function Globe({ regionsFound, flyToRegion, paused, onRegionClick, onReady, onEr
 
   function pointerDown(e: PointerEvent) {
     hideLabel();
-    scene.current?.stopFlight();
     if (e.pointerType === 'touch') touchIds.current.add(e.pointerId);
-    down.current =
-      touchIds.current.size > 1 || e.button !== 0
-        ? null
-        : { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp };
+    down.current = null;
+    if (touchIds.current.size > 1 || e.button !== 0) return;
+    down.current = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp };
   }
 
   function moved(start: { x: number; y: number }, e: PointerEvent) {
-    const threshold = e.pointerType === 'touch' ? 12 : 6;
-    return Math.hypot(e.clientX - start.x, e.clientY - start.y) >= threshold;
+    const distance = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+    if (e.pointerType === 'touch') return distance >= 12;
+    return distance >= 6;
   }
 
   function pointerUp(e: PointerEvent) {
@@ -100,9 +113,10 @@ function Globe({ regionsFound, flyToRegion, paused, onRegionClick, onReady, onEr
       const tooltip = label.current;
       const name = pick(currentTarget, clientX, clientY);
       if (!tooltip || !name || !regionsFound.includes(name)) return;
-      tooltip.hidden = false;
-      tooltip.textContent = name + ' ✓';
-      tooltip.style.transform = 'translate(' + (clientX + 12) + 'px,' + (clientY + 10) + 'px)';
+      let suffix = ' ✓';
+      if (skippedRegions.includes(name)) suffix = ' · Skipped';
+      tooltip.textContent = name + suffix;
+      positionRegionLabel(tooltip, clientX, clientY);
       hoverTimer.current = window.setTimeout(hideLabel, 1500);
     }, 80);
   }
@@ -124,7 +138,8 @@ function Globe({ regionsFound, flyToRegion, paused, onRegionClick, onReady, onEr
       <div
         hidden
         ref={label}
-        className="pointer-events-none absolute left-0 top-0 rounded-lg bg-slate-900/90 px-3 py-1 text-sm text-white"
+        role="tooltip"
+        className="pointer-events-none absolute left-0 top-0 w-max max-w-[calc(100%-1rem)] rounded-lg bg-slate-900/90 px-3 py-1 text-sm text-white"
       />
     </div>
   );
