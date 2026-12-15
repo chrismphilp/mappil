@@ -8,27 +8,7 @@ import { isSessionOnly } from '../../lib/playerProfileStorage';
 import { usePlayerProfile } from '../../hooks/usePlayerProfile';
 import { ContinentFilter, Difficulty, GameMode, ShareState } from '../../types/game.types';
 import { getFilteredRegions } from '../../data/maps';
-import OptionSelector from './OptionSelector';
-
-const CONTINENT_OPTIONS: ContinentFilter[] = [
-  ContinentFilter.WORLD,
-  ContinentFilter.AFRICA,
-  ContinentFilter.ASIA,
-  ContinentFilter.EUROPE,
-  ContinentFilter.NORTH_AMERICA,
-  ContinentFilter.SOUTH_AMERICA,
-  ContinentFilter.OCEANIA,
-];
-
-const CONTINENT_LABELS: Record<ContinentFilter, string> = {
-  [ContinentFilter.WORLD]: 'World',
-  [ContinentFilter.AFRICA]: 'Africa',
-  [ContinentFilter.ASIA]: 'Asia',
-  [ContinentFilter.EUROPE]: 'Europe',
-  [ContinentFilter.NORTH_AMERICA]: 'N. America',
-  [ContinentFilter.SOUTH_AMERICA]: 'S. America',
-  [ContinentFilter.OCEANIA]: 'Oceania',
-};
+import OptionSelector from '../game/OptionSelector';
 
 interface SettingsPanelProps {
   onClose: () => void;
@@ -80,7 +60,7 @@ const SettingsPanel: FC<SettingsPanelProps> = ({
     };
   }, []);
 
-  const favoriteRuleset = useMemo(() => {
+  const favouriteRuleset = useMemo(() => {
     if (!profile.summary.favoriteRulesetKey) {
       return null;
     }
@@ -204,39 +184,24 @@ const SettingsPanel: FC<SettingsPanelProps> = ({
           </button>
         </div>
 
-        <div className="shrink-0">
-          <label className="text-xs text-slate-400 uppercase tracking-wider mb-2 block">
-            Region
-          </label>
-          <OptionSelector
-            options={CONTINENT_OPTIONS}
-            selected={continent}
-            getLabel={(value) => CONTINENT_LABELS[value]}
-            onChange={setContinent}
-          />
-        </div>
-
-        <div className="shrink-0">
-          <label className="text-xs text-slate-400 uppercase tracking-wider mb-2 block">
-            Mode
-          </label>
-          <OptionSelector
-            options={[GameMode.QUICK, GameMode.FULL]}
-            selected={gameMode}
-            onChange={setGameMode}
-          />
-        </div>
-
-        <div className="shrink-0">
-          <label className="text-xs text-slate-400 uppercase tracking-wider mb-2 block">
-            Difficulty
-          </label>
-          <OptionSelector
-            options={[Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD]}
-            selected={difficulty}
-            onChange={setDifficulty}
-          />
-        </div>
+        <OptionSelector
+          label="Region"
+          options={ContinentFilter}
+          selected={continent}
+          onChange={setContinent}
+        />
+        <OptionSelector
+          label="Mode"
+          options={GameMode}
+          selected={gameMode}
+          onChange={setGameMode}
+        />
+        <OptionSelector
+          label="Difficulty"
+          options={Difficulty}
+          selected={difficulty}
+          onChange={setDifficulty}
+        />
 
         <div className="space-y-2 rounded-2xl border border-cyan-300/20 bg-cyan-300/5 p-4">
           <p aria-live="polite" className="text-sm font-semibold text-cyan-100">
@@ -349,23 +314,23 @@ const SettingsPanel: FC<SettingsPanelProps> = ({
             </div>
           </div>
 
-          {favoriteRuleset && (
+          {favouriteRuleset && (
             <div className="rounded-xl bg-slate-900/60 border border-white/5 p-3">
               <div className="text-[10px] uppercase tracking-[0.24em] text-slate-500 mb-1">
-                Favorite Ruleset
+                Favourite Ruleset
               </div>
               <div className="text-sm font-semibold text-white">
                 {describeRuleset({
-                  difficulty: favoriteRuleset.ruleset.difficulty,
-                  continent: favoriteRuleset.ruleset.continent,
-                  gameMode: favoriteRuleset.ruleset.gameMode,
-                  challengeSource: favoriteRuleset.ruleset.challengeSource,
-                  challengeId: favoriteRuleset.ruleset.challengeId,
-                  modifier: favoriteRuleset.ruleset.modifier,
+                  difficulty: favouriteRuleset.ruleset.difficulty,
+                  continent: favouriteRuleset.ruleset.continent,
+                  gameMode: favouriteRuleset.ruleset.gameMode,
+                  challengeSource: favouriteRuleset.ruleset.challengeSource,
+                  challengeId: favouriteRuleset.ruleset.challengeId,
+                  modifier: favouriteRuleset.ruleset.modifier,
                 })}
               </div>
               <div className="text-xs text-slate-400 mt-1">
-                {favoriteRuleset.totalRuns} runs • best {favoriteRuleset.highestScore} pts
+                {favouriteRuleset.totalRuns} runs • best {favouriteRuleset.highestScore} pts
               </div>
             </div>
           )}

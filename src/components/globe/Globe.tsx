@@ -88,7 +88,7 @@ function Globe({
     canvas.height = 2;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      ctx.fillStyle = '#0f172a'; // A slightly blue, deep dark color to serve as oceans
+      ctx.fillStyle = '#0f172a'; // Ocean colour
       ctx.fillRect(0, 0, 2, 2);
     }
     return canvas.toDataURL('image/png');

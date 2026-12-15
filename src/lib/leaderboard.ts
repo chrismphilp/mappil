@@ -1,3 +1,5 @@
+import type { ContinentFilter, Difficulty, GameMode } from '../types/game.types';
+import type { ChallengeSource } from './ruleset';
 import { getSupabase } from './supabase';
 import { invokeSupabaseFunction } from './supabaseFunctions';
 import { isMissingSupabaseColumnError } from './supabaseSchemaCompat';
@@ -47,12 +49,12 @@ export interface SubmitScoreParams {
   errors: number;
   best_streak: number;
   total_regions: number;
-  difficulty: string;
-  continent: string;
-  game_mode: string;
+  difficulty: Difficulty;
+  continent: ContinentFilter;
+  game_mode: GameMode;
   duration_secs: number;
   challenge_id?: string;
-  challenge_source: string;
+  challenge_source: ChallengeSource;
   ruleset_key: string;
   seed?: string;
   is_daily_challenge?: boolean;
@@ -126,17 +128,17 @@ export function getScoreEntryDisplayName(entry: ScoreEntry): string {
 }
 
 export async function fetchLeaderboard(
-  difficulty?: string,
-  continent?: string,
-  gameMode?: string,
+  difficulty: Difficulty,
+  continent: ContinentFilter,
+  gameMode: GameMode,
   challengeId?: string,
   currentPlayerId?: string,
 ): Promise<LeaderboardResult> {
   const supabase = await getSupabase();
   const standings = await supabase.rpc('leaderboard_standings', {
-    p_difficulty: difficulty ?? null,
-    p_continent: continent ?? null,
-    p_game_mode: gameMode ?? null,
+    p_difficulty: difficulty,
+    p_continent: continent,
+    p_game_mode: gameMode,
     p_challenge_id: challengeId ?? null,
     p_player_id: currentPlayerId ?? null,
   });
@@ -149,16 +151,12 @@ export async function fetchLeaderboard(
   // Compatibility for deployments awaiting the migration. Keep only one row
   // per player while paging, including when one player fills an entire page.
   const filterScores = (selectColumns: string) => {
-    let query = supabase.from('scores').select(selectColumns);
+    const query = supabase.from('scores').select(selectColumns);
     if (challengeId) return query.eq('challenge_id', challengeId);
 
-    query = query.or(
-      'challenge_source.eq.free_play,and(challenge_source.is.null,challenge_id.is.null)',
-    );
-    if (difficulty) query = query.eq('difficulty', difficulty);
-    if (continent) query = query.eq('continent', continent);
-    if (gameMode) query = query.eq('game_mode', gameMode);
-    return query;
+    return query
+      .or('challenge_source.eq.free_play,and(challenge_source.is.null,challenge_id.is.null)')
+      .match({ difficulty, continent, game_mode: gameMode });
   };
 
   const buildQuery = (selectColumns: string, offset: number) => {

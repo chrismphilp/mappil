@@ -211,6 +211,37 @@ body {
     @apply fixed inset-y-0 left-0 flex w-104 max-w-[calc(100vw-3rem)] flex-col gap-6 overflow-y-auto overscroll-contain border-r border-white/10 bg-[#141e33] p-6 shadow-[24px_0_80px_rgba(2,6,23,0.55)];
   }
 
+  .game-options legend {
+    @apply mb-2 text-xs uppercase tracking-wider text-slate-400;
+  }
+
+  .game-options button {
+    @apply flex min-h-11 items-center justify-center rounded-full border px-4 py-2.5 text-sm font-semibold transition-colors;
+  }
+
+  .game-options button[aria-pressed='false'] {
+    @apply border-white/5 bg-slate-800/85 text-slate-200;
+    @apply hover:border-cyan-400/15 hover:bg-slate-700/90 hover:text-white;
+  }
+
+  .game-options button[aria-pressed='true'] {
+    @apply border-cyan-300/25 bg-linear-to-r from-cyan-500 to-blue-600 text-white;
+    box-shadow: 0 10px 24px rgb(37 99 235 / 45%);
+  }
+
+  .leaderboard-filters legend {
+    @apply text-[10px] tracking-[0.24em] text-slate-500;
+  }
+
+  .leaderboard-filters button {
+    @apply min-h-0 px-3 py-1.5 text-xs;
+  }
+
+  .leaderboard-filters button[aria-pressed='true'] {
+    @apply border-cyan-400/35 from-cyan-400/18 to-emerald-400/16 text-cyan-100;
+    box-shadow: 0 10px 30px rgb(34 211 238 / 14%);
+  }
+
   @media (max-width: 639px), (max-height: 500px), (pointer: coarse) {
     .game-tools {
       @apply gap-1 rounded-full border border-white/10 bg-slate-950/55 p-1 shadow-2xl backdrop-blur-xl;

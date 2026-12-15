@@ -112,14 +112,14 @@ export function createRegionLayer(map: WorldMap, radius: number) {
         ),
       );
     }
-    return { name, start, end: vertexCount, color: null as Color | null };
+    return { name, start, end: vertexCount, colour: null as Color | null };
   });
 
   const surface = mergeGeometries(caps);
   const lines = mergeGeometries(borders);
   for (const geometry of [...caps, ...borders]) geometry.dispose();
-  const colors = new BufferAttribute(new Float32Array(vertexCount * 4), 4);
-  surface.setAttribute('color', colors);
+  const colours = new BufferAttribute(new Float32Array(vertexCount * 4), 4);
+  surface.setAttribute('color', colours);
   const material = new MeshBasicMaterial({
     vertexColors: true,
     side: DoubleSide,
@@ -161,18 +161,18 @@ export function createRegionLayer(map: WorldMap, radius: number) {
     const answered = new Set(completed);
     const missed = new Set(misses);
     for (const region of regions) {
-      let color = land;
-      if (answered.has(region.name)) color = found;
-      if (missed.has(region.name)) color = skipped;
-      if (color === region.color) continue;
-      region.color = color;
+      let colour = land;
+      if (answered.has(region.name)) colour = found;
+      if (missed.has(region.name)) colour = skipped;
+      if (colour === region.colour) continue;
+      region.colour = colour;
       let opacity = 0.85;
-      if (color === land) opacity = 0.6;
+      if (colour === land) opacity = 0.6;
       for (let i = region.start; i < region.end; i++) {
-        colors.setXYZW(i, color.r, color.g, color.b, opacity);
+        colours.setXYZW(i, colour.r, colour.g, colour.b, opacity);
       }
-      colors.addUpdateRange(region.start * 4, (region.end - region.start) * 4);
-      colors.needsUpdate = true;
+      colours.addUpdateRange(region.start * 4, (region.end - region.start) * 4);
+      colours.needsUpdate = true;
     }
   }
 

@@ -246,7 +246,7 @@ function sanitizeRunRecord(value: unknown): RunRecord | null {
   };
 }
 
-function getFavoriteRulesetKey(personalBests: Record<string, RulesetBest>): string | null {
+function getFavouriteRulesetKey(personalBests: Record<string, RulesetBest>): string | null {
   const entries = Object.values(personalBests);
   if (entries.length === 0) return null;
 
@@ -310,7 +310,7 @@ function sanitizeProfile(
       .filter((best) => best !== null)
       .map((best) => [best.ruleset.key, best]),
   );
-  const favoriteRulesetKey = getFavoriteRulesetKey(personalBests);
+  const favoriteRulesetKey = getFavouriteRulesetKey(personalBests);
   const savedIds = readList(profile.recordedRunIds).filter(isNonEmptyString);
   const recordedRunIds = Array.from(
     new Set([...savedIds, ...uniqueRecentRuns.map((run) => run.id)]),
@@ -529,7 +529,7 @@ export function recordCompletedRun(input: RecordCompletedRunInput): RecordRunRes
       bestOverallStreak: Math.max(profile.summary.bestOverallStreak, input.bestStreak),
       totalPerfectRuns: profile.summary.totalPerfectRuns + Number(input.errors === 0),
       totalFlawlessRuns: profile.summary.totalFlawlessRuns + Number(cleanClearTime(run) !== null),
-      favoriteRulesetKey: getFavoriteRulesetKey(nextPersonalBests),
+      favoriteRulesetKey: getFavouriteRulesetKey(nextPersonalBests),
       lastPlayedAt: completedAt,
     },
     personalBests: nextPersonalBests,

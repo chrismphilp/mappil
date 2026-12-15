@@ -166,9 +166,9 @@ const LeaderboardModal: FC<LeaderboardModalProps> = ({
   });
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
-  const [filterDifficulty, setFilterDifficulty] = useState<string>(difficulty);
-  const [filterContinent, setFilterContinent] = useState<string>(continent);
-  const [filterGameMode, setFilterGameMode] = useState<string>(gameMode);
+  const [filterDifficulty, setFilterDifficulty] = useState(difficulty);
+  const [filterContinent, setFilterContinent] = useState(continent);
+  const [filterGameMode, setFilterGameMode] = useState(gameMode);
 
   useEffect(() => {
     if (!open) return;
@@ -186,9 +186,9 @@ const LeaderboardModal: FC<LeaderboardModalProps> = ({
     setErrorMessage('');
 
     fetchLeaderboard(
-      filterDifficulty || undefined,
-      filterContinent || undefined,
-      filterGameMode || undefined,
+      filterDifficulty,
+      filterContinent,
+      filterGameMode,
       challengeId,
       profile.playerId,
     )
@@ -236,7 +236,7 @@ const LeaderboardModal: FC<LeaderboardModalProps> = ({
     [challengeType, isDailyChallenge],
   );
   const badgeLabel = useMemo(
-    () => getLeaderboardBadgeLabel(tone, filterContinent as ContinentFilter),
+    () => getLeaderboardBadgeLabel(tone, filterContinent),
     [tone, filterContinent],
   );
   const subtitle = useMemo(

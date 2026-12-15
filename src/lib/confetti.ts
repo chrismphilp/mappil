@@ -3,7 +3,8 @@ export async function loadConfetti() {
   if (!navigator.onLine) return null;
   try {
     return (await import('canvas-confetti')).default;
-  } catch {
+  } catch (error) {
+    console.warn('Could not load the confetti animation.', error);
     return null;
   }
 }

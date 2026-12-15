@@ -181,24 +181,24 @@ function cardGrid(count: number) {
   return 'grid max-w-2xl gap-4';
 }
 
-function FavoriteRuleset({ favoriteRuleset }: { favoriteRuleset: RulesetBest | null }) {
-  if (!favoriteRuleset) {
+function FavouriteRuleset({ favouriteRuleset }: { favouriteRuleset: RulesetBest | null }) {
+  if (!favouriteRuleset) {
     return (
       <p className="mt-3 text-sm text-slate-400">
-        Your favorite ruleset will appear after you build up a few runs.
+        Your favourite ruleset will appear after you build up a few runs.
       </p>
     );
   }
 
-  const href = getRulesetHref(favoriteRuleset.ruleset);
-  const label = getRulesetCtaLabel(favoriteRuleset.ruleset);
+  const href = getRulesetHref(favouriteRuleset.ruleset);
+  const label = getRulesetCtaLabel(favouriteRuleset.ruleset);
   return (
     <>
       <h3 className="mt-3 text-xl font-semibold text-white">
-        {describeRuleset(favoriteRuleset.ruleset)}
+        {describeRuleset(favouriteRuleset.ruleset)}
       </h3>
       <p className="mt-2 text-sm text-slate-400">
-        {favoriteRuleset.totalRuns} runs • best {favoriteRuleset.highestScore} pts • fewest errors {favoriteRuleset.fewestErrors}
+        {favouriteRuleset.totalRuns} runs • best {favouriteRuleset.highestScore} pts • fewest errors {favouriteRuleset.fewestErrors}
       </p>
       {href && label && (
         <a
@@ -255,7 +255,7 @@ function ProfileHistory() {
       ),
     [profile.personalBests],
   );
-  const favoriteRuleset = useMemo(() => {
+  const favouriteRuleset = useMemo(() => {
     if (!profile.summary.favoriteRulesetKey) {
       return null;
     }
@@ -289,9 +289,9 @@ function ProfileHistory() {
       <section className="grid gap-4 lg:grid-cols-[1.06fr_0.94fr]">
         <div className="rounded-[1.75rem] border border-white/8 bg-slate-900/55 p-5">
           <div className="text-[10px] uppercase tracking-[0.24em] text-slate-500">
-            Favorite Ruleset
+            Favourite Ruleset
           </div>
-          <FavoriteRuleset favoriteRuleset={favoriteRuleset} />
+          <FavouriteRuleset favouriteRuleset={favouriteRuleset} />
         </div>
 
         <div className="rounded-[1.75rem] border border-white/8 bg-slate-900/55 p-5">
