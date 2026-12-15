@@ -23,9 +23,25 @@ const land = new Color('#526074');
 const found = new Color('#34d399');
 const skipped = new Color('#fbbf24');
 
+function createOutlines(positions: Float32Array, software: boolean) {
+  const style = { color: '#102036', transparent: true, depthWrite: false };
+  // Reuse the native line shader on CPU renderers to avoid a stall on the first answer.
+  if (software) {
+    const geometry = new BufferGeometry().setAttribute(
+      'position',
+      new BufferAttribute(positions, 3),
+    );
+    return new LineSegments(geometry, new LineBasicMaterial({ ...style, opacity: 0.9 }));
+  }
+  return new LineSegments2(
+    new LineSegmentsGeometry().setPositions(positions),
+    new LineMaterial({ ...style, linewidth: 1.6, opacity: 0.75 }),
+  );
+}
+
 // Share a single position buffer for drawing, borders and picking. Keep land
 // at the same height after a guess so borders never shift during rotation.
-export function createRegionLayer(map: WorldMap, radius: number) {
+export function createRegionLayer(map: WorldMap, radius: number, software: boolean) {
   const positions = new BufferAttribute(map.positions, 3);
   const surface = new BufferGeometry().setAttribute('position', positions);
   const lines = new BufferGeometry().setAttribute('position', positions);
@@ -63,20 +79,10 @@ export function createRegionLayer(map: WorldMap, radius: number) {
     }),
   );
   strokes.renderOrder = 1;
-  // Native WebGL lines are one pixel wide. Batch the darker land borders into
-  // one screen-space stroke so they stay legible at every zoom level.
+  // Batch the highlighted land borders into one draw call.
   const borderPositions = new Float32Array(regions[regions.length - 1].borderEnd * 3);
   const borderPoints = new BufferAttribute(borderPositions, 3);
-  const outlines = new LineSegments2(
-    new LineSegmentsGeometry().setPositions(borderPositions),
-    new LineMaterial({
-      color: '#102036',
-      linewidth: 1.6,
-      transparent: true,
-      opacity: 0.75,
-      depthWrite: false,
-    }),
-  );
+  const outlines = createOutlines(borderPositions, software);
   outlines.visible = false;
   outlines.frustumCulled = false;
   outlines.renderOrder = 2;
@@ -107,8 +113,13 @@ export function createRegionLayer(map: WorldMap, radius: number) {
       }
     }
     outlines.visible = count > 0;
-    outlines.geometry.instanceCount = count / 2;
-    outlines.geometry.attributes.instanceStart.needsUpdate = true;
+    if (outlines instanceof LineSegments2) {
+      outlines.geometry.instanceCount = count / 2;
+      outlines.geometry.attributes.instanceStart.needsUpdate = true;
+      return;
+    }
+    outlines.geometry.setDrawRange(0, count);
+    outlines.geometry.attributes.position.needsUpdate = true;
   }
 
   function update(completed: string[], misses: string[]) {

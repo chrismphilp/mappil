@@ -29,7 +29,7 @@ export function createGlobeScene(
   const gl = renderer.getContext();
   const debug = gl.getExtension('WEBGL_debug_renderer_info');
   const software =
-    debug &&
+    !!debug &&
     /swiftshader|llvmpipe|softpipe|software rasterizer|basic render driver/i.test(
       gl.getParameter(debug.UNMASKED_RENDERER_WEBGL),
     );
@@ -72,7 +72,7 @@ export function createGlobeScene(
     }),
   );
   atmosphere.scale.setScalar(1.2);
-  const layer = createRegionLayer(map, RADIUS);
+  const layer = createRegionLayer(map, RADIUS, software);
   scene.add(ocean, atmosphere, layer.group);
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -124,7 +124,7 @@ export function createGlobeScene(
     if (!ready) {
       ready = true;
       performance.mark('mappil-globe-ready');
-      onReady(Boolean(software));
+      onReady(software);
     }
     // Maintain frame pacing across automatic rotation, zoom and skip transitions.
     // In on-demand mode, the controls request frames until damping settles.
