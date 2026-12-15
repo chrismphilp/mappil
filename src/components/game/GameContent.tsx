@@ -39,6 +39,49 @@ interface GameContentProps {
   isDailyChallenge?: boolean;
 }
 
+interface PracticeCompleteProps {
+  correct: number;
+  total: number;
+  skipped: number;
+  onPractiseMissed: () => void;
+  onRestart: () => void;
+  onFreePlay: () => void;
+}
+
+function PracticeComplete({
+  correct,
+  total,
+  skipped,
+  onPractiseMissed,
+  onRestart,
+  onFreePlay,
+}: PracticeCompleteProps) {
+  let retryLabel = 'Practise again';
+  let onRetry = onRestart;
+  if (skipped) {
+    retryLabel = 'Practise missed countries';
+    onRetry = onPractiseMissed;
+  }
+
+  return (
+    <Modal label="Practice complete">
+      <div className="fixed inset-0 grid place-items-center overflow-y-auto bg-black/60 p-4">
+        <div className="space-y-4 rounded-3xl border border-white/10 bg-slate-900 p-5 text-center sm:p-8">
+          <h2 className="text-2xl font-bold">Practice complete</h2>
+          <p>{correct} of {total} correct · Unranked</p>
+          <button
+            className="block w-full rounded-xl bg-cyan-300 p-3 font-bold text-slate-950"
+            onClick={onRetry}
+          >
+            {retryLabel}
+          </button>
+          <button onClick={onFreePlay}>Back to free play</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 const GameContent: FC<GameContentProps> = ({
   onGlobeReady,
   initialContinent = ContinentFilter.WORLD,
@@ -75,7 +118,7 @@ const GameContent: FC<GameContentProps> = ({
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [backgroundVisible, setBackgroundVisible] = useState(false);
-  const { isMobile, isCoarsePointer } = useIsMobileViewport();
+  const { isCoarsePointer } = useIsMobileViewport();
   const complete = state.completionPhase === 'complete';
   const blocked = settingsOpen || leaderboardOpen || profileOpen || complete;
   const [contextLost, setContextLost] = useState(false);
@@ -124,6 +167,14 @@ const GameContent: FC<GameContentProps> = ({
 
   if (contextLost) throw new Error('WebGL context lost');
 
+  const inChallenge = state.isDailyChallenge || state.challengeType === ChallengeType.FRIEND;
+  const practice = Boolean(state.practiceRegions);
+  let hint = 'Drag to rotate, scroll to zoom, then click the country.';
+  if (isCoarsePointer) hint = 'Drag to rotate, pinch to zoom, then tap the country.';
+  const returnToFreePlay = () => startFreePlay(state.difficulty, state.continent, state.gameMode);
+  let currentResult = null;
+  if (runResult?.run.id === state.runId) currentResult = runResult;
+
   return (
     <ProfileContext.Provider value={player}>
       <div className="fixed inset-0 bg-transparent overflow-hidden">
@@ -144,7 +195,7 @@ const GameContent: FC<GameContentProps> = ({
         {backgroundVisible && (
           <>
             <HUD
-              practice={!!state.practiceRegions}
+              practice={practice}
               regionToFind={state.regionToFind}
               score={state.score}
               errors={state.errors}
@@ -159,38 +210,23 @@ const GameContent: FC<GameContentProps> = ({
               challengeType={state.challengeType}
             />
 
-            {!state.gameOver && !state.practiceRegions && (
-              <div
-                className={`fixed z-30 flex items-center ${
-                  isMobile
-                    ? 'gap-1 rounded-full border border-white/10 bg-slate-950/55 p-1 shadow-2xl backdrop-blur-xl'
-                    : 'gap-3'
-                }`}
-                style={{
-                  bottom: `max(var(--sab), ${isMobile ? '1rem' : '1.5rem'})`,
-                  left: `max(var(--sal), ${isMobile ? '1rem' : '1.5rem'})`,
-                }}
-              >
-                {!state.isDailyChallenge && state.challengeType !== ChallengeType.FRIEND ? (
-                  <SettingsButton onClick={() => setSettingsOpen(true)} compact={isMobile} />
-                ) : (
-                  <QuitChallengeButton compact={isMobile} />
-                )}
-                <ProfileButton onClick={() => setProfileOpen(true)} compact={isMobile} />
-                <LeaderboardButton onClick={() => setLeaderboardOpen(true)} compact={isMobile} />
+            {!state.gameOver && !practice && (
+              <div className="game-tools">
+                {inChallenge && <QuitChallengeButton />}
+                {!inChallenge && <SettingsButton onClick={() => setSettingsOpen(true)} />}
+                <ProfileButton onClick={() => setProfileOpen(true)} />
+                <LeaderboardButton onClick={() => setLeaderboardOpen(true)} />
               </div>
             )}
 
             <div className="game-notices pointer-events-none fixed z-30 flex flex-col items-center gap-2">
               <FeedbackOverlay feedback={state.feedback} currentGuessErrors={state.currentGuessErrors} />
-              {showHint && !state.practiceRegions && !state.feedback && (
+              {showHint && !practice && !state.feedback && (
                 <button
                   onClick={dismissHint}
                   className="game-hint pointer-events-auto flex min-h-11 items-center gap-4 rounded-2xl border border-slate-600 bg-slate-950/90 px-4 py-2 text-left text-sm text-slate-200"
                 >
-                  {isCoarsePointer
-                    ? 'Drag to rotate, pinch to zoom, then tap the country.'
-                    : 'Drag to rotate, scroll to zoom, then click the country.'}
+                  {hint}
                   <span className="shrink-0 font-semibold text-cyan-300">Got it</span>
                 </button>
               )}
@@ -203,10 +239,10 @@ const GameContent: FC<GameContentProps> = ({
                 </p>
               )}
             </div>
-            {state.practiceRegions && !state.gameOver && (
+            {practice && !state.gameOver && (
               <button
                 className="fixed bottom-[max(var(--sab),1rem)] left-[max(var(--sal),1rem)] z-30 rounded-full bg-slate-800 px-4 py-3"
-                onClick={() => startFreePlay(state.difficulty, state.continent, state.gameMode)}
+                onClick={returnToFreePlay}
               >
                 Exit practice
               </button>
@@ -225,59 +261,47 @@ const GameContent: FC<GameContentProps> = ({
             />
           </Modal>
         )}
-        {complete && (
-          <Modal label={state.practiceRegions ? 'Practice complete' : 'Game complete'}>
-            {state.practiceRegions ? (
-              <div className="fixed inset-0 grid place-items-center overflow-y-auto bg-black/60 p-4">
-                <div className="space-y-4 rounded-3xl border border-white/10 bg-slate-900 p-5 text-center sm:p-8">
-                  <h2 className="text-2xl font-bold">Practice complete</h2>
-                  <p>
-                    {state.correctAnswers} of {totalRegions} correct · Unranked
-                  </p>
-                  <button
-                    className="block w-full rounded-xl bg-cyan-300 p-3 font-bold text-slate-950"
-                    onClick={state.skippedCount ? practiseMissed : resetGame}
-                  >
-                    {state.skippedCount ? 'Practise missed countries' : 'Practise again'}
-                  </button>
-                  <button
-                    onClick={() => startFreePlay(state.difficulty, state.continent, state.gameMode)}
-                  >
-                    Back to free play
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <GameCompleteModal
-                runResult={runResult?.run.id === state.runId ? runResult : null}
-                onPractiseMissed={practiseMissed}
-                score={state.score}
-                baseScore={state.baseScore}
-                bonusScore={state.bonusScore}
-                maxPossibleScore={state.maxPossibleScore}
-                scoreBreakdown={state.scoreBreakdown}
-                errors={state.errors}
-                bestStreak={state.bestStreak}
-                totalRegions={totalRegions}
-                correctAnswers={state.correctAnswers}
-                skippedCount={state.skippedCount}
-                firstTryCount={state.firstTryCount}
-                secondTryCount={state.secondTryCount}
-                thirdTrySaveCount={state.thirdTrySaveCount}
-                difficulty={state.difficulty}
-                continent={state.continent}
-                gameMode={state.gameMode}
-                durationSecs={durationSecs}
-                challengeId={state.challengeId}
-                challengeType={state.challengeType}
-                seed={state.seed}
-                isDailyChallenge={state.isDailyChallenge}
-                onOpenProfile={() => setProfileOpen(true)}
-                onPlayAgain={resetGame}
-                onViewLeaderboard={() => setLeaderboardOpen(true)}
-                onStartFreePlay={startFreePlay}
-              />
-            )}
+        {complete && practice && (
+          <PracticeComplete
+            correct={state.correctAnswers}
+            total={totalRegions}
+            skipped={state.skippedCount}
+            onPractiseMissed={practiseMissed}
+            onRestart={resetGame}
+            onFreePlay={returnToFreePlay}
+          />
+        )}
+        {complete && !practice && (
+          <Modal label="Game complete">
+            <GameCompleteModal
+              runResult={currentResult}
+              onPractiseMissed={practiseMissed}
+              score={state.score}
+              baseScore={state.baseScore}
+              bonusScore={state.bonusScore}
+              maxPossibleScore={state.maxPossibleScore}
+              scoreBreakdown={state.scoreBreakdown}
+              errors={state.errors}
+              bestStreak={state.bestStreak}
+              totalRegions={totalRegions}
+              correctAnswers={state.correctAnswers}
+              skippedCount={state.skippedCount}
+              firstTryCount={state.firstTryCount}
+              secondTryCount={state.secondTryCount}
+              thirdTrySaveCount={state.thirdTrySaveCount}
+              difficulty={state.difficulty}
+              continent={state.continent}
+              gameMode={state.gameMode}
+              durationSecs={durationSecs}
+              challengeId={state.challengeId}
+              challengeType={state.challengeType}
+              seed={state.seed}
+              isDailyChallenge={state.isDailyChallenge}
+              onOpenProfile={() => setProfileOpen(true)}
+              onPlayAgain={resetGame}
+              onViewLeaderboard={() => setLeaderboardOpen(true)}
+              onStartFreePlay={startFreePlay}
+            />
           </Modal>
         )}
         {leaderboardOpen && (

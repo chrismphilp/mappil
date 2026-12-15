@@ -1,11 +1,11 @@
 import { FC, useEffect, useMemo, useState } from 'react';
 import { describeRuleset } from '../../lib/ruleset';
-import ShareLink from '../game/ShareLink';
+import ShareLink, { challengeShareLabel } from '../game/ShareLink';
+import UsernameHint from '../game/UsernameHint';
 import { shareChallengeLink } from '../../lib/share';
 import { getUsernameValidationMessage, validateUsername } from '../../lib/usernameModeration';
 import { isSessionOnly } from '../../lib/playerProfileStorage';
 import { usePlayerProfile } from '../../hooks/usePlayerProfile';
-import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { ContinentFilter, Difficulty, GameMode, ShareState } from '../../types/game.types';
 import { getFilteredRegions } from '../../data/maps';
 import OptionSelector from './OptionSelector';
@@ -38,6 +38,14 @@ interface SettingsPanelProps {
   onStart: (difficulty: Difficulty, continent: ContinentFilter, gameMode: GameMode) => void;
 }
 
+function usernameSaveMessage(username: string) {
+  if (isSessionOnly()) return 'Username updated for this session.';
+  if (username) return 'Username saved on this device.';
+  return 'Local username cleared. You will need one before posting publicly.';
+}
+
+const NOTICE_COLORS = { error: 'text-rose-300', success: 'text-cyan-300' };
+
 const SettingsPanel: FC<SettingsPanelProps> = ({
   onClose,
   difficulty: initialDifficulty,
@@ -49,8 +57,8 @@ const SettingsPanel: FC<SettingsPanelProps> = ({
   const [continent, setContinent] = useState(initialContinent);
   const [gameMode, setGameMode] = useState(initialGameMode);
   const poolSize = getFilteredRegions(difficulty, continent).length;
-  const count = gameMode === GameMode.QUICK ? Math.min(10, poolSize) : poolSize;
-  const { isMobile } = useIsMobileViewport();
+  let count = poolSize;
+  if (gameMode === GameMode.QUICK) count = Math.min(10, poolSize);
   const { profile, updateUsername, clearProfile } = usePlayerProfile();
   const [usernameInput, setUsernameInput] = useState(profile.username);
   const [shared, setShared] = useState<{ key: string; url: string }>();
@@ -85,12 +93,13 @@ const SettingsPanel: FC<SettingsPanelProps> = ({
     [usernameInput],
   );
   const publicUsernameValidation = useMemo(() => validateUsername(usernameInput), [usernameInput]);
-  const shareKey = JSON.stringify([
-    difficulty,
-    continent,
-    gameMode,
-    publicUsernameValidation.ok ? publicUsernameValidation.normalized : usernameInput,
-  ]);
+  let shareUsername = usernameInput;
+  if (publicUsernameValidation.ok) shareUsername = publicUsernameValidation.normalized;
+  const shareKey = JSON.stringify([difficulty, continent, gameMode, shareUsername]);
+  let challengeStyle = 'bg-purple-500/20 border-purple-500/30 hover:bg-purple-500/30 text-purple-400';
+  if (shareState === ShareState.SHARED) {
+    challengeStyle = 'bg-emerald-500/20 border-emerald-500/30 text-emerald-400';
+  }
   const usernameHelper = useMemo(() => {
     if (usernameInput.trim().length === 0) {
       return {
@@ -131,7 +140,8 @@ const SettingsPanel: FC<SettingsPanelProps> = ({
     setPanelNotice(null);
 
     try {
-      let url = shared?.key === shareKey ? shared.url : '';
+      let url = '';
+      if (shared?.key === shareKey) url = shared.url;
       if (!url) {
         const { createFriendChallenge } = await import('../../lib/friendChallenge');
         const shareId = await createFriendChallenge(
@@ -150,10 +160,9 @@ const SettingsPanel: FC<SettingsPanelProps> = ({
     } catch (error) {
       console.error(error);
       setShareState(ShareState.ERROR);
-      setPanelNotice({
-        tone: 'error',
-        text: error instanceof Error ? error.message : 'Failed to create challenge link.',
-      });
+      let text = 'Failed to create challenge link.';
+      if (error instanceof Error) text = error.message;
+      setPanelNotice({ tone: 'error', text });
     }
   };
 
@@ -168,27 +177,13 @@ const SettingsPanel: FC<SettingsPanelProps> = ({
 
     const nextProfile = updateUsername(localUsernameValidation.normalized);
     setUsernameInput(nextProfile.username);
-    setPanelNotice({
-      tone: 'success',
-      text: isSessionOnly()
-        ? 'Username updated for this session.'
-        : nextProfile.username.length > 0
-          ? 'Username saved on this device.'
-          : 'Local username cleared. You will need one before posting publicly.',
-    });
+    setPanelNotice({ tone: 'success', text: usernameSaveMessage(nextProfile.username) });
   };
 
   return (
     <>
       <div className="fixed inset-0 bg-black/40" onClick={onClose} />
-      <div
-        className={`fixed bottom-0 left-0 flex flex-col gap-6 overflow-y-auto overscroll-contain p-6 ${
-          isMobile
-            ? 'right-0 h-[85dvh] rounded-t-3xl border-t border-white/10 bg-slate-900'
-            : 'top-0 w-104 max-w-[calc(100vw-3rem)] border-r border-white/10 bg-[#141e33] shadow-[24px_0_80px_rgba(2,6,23,0.55)]'
-        }`}
-        style={isMobile ? { paddingBottom: 'max(1.5rem, var(--sab))' } : undefined}
-      >
+      <div className="settings-panel">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-white">Settings</h2>
           <button
@@ -293,25 +288,9 @@ const SettingsPanel: FC<SettingsPanelProps> = ({
               Save
             </button>
           </div>
-          <p
-            className={`mt-2 text-xs ${
-              usernameHelper.tone === 'error'
-                ? 'text-rose-300'
-                : usernameHelper.tone === 'success'
-                  ? 'text-emerald-300'
-                  : 'text-slate-500'
-            }`}
-          >
-            {usernameHelper.text}
-          </p>
+          <UsernameHint {...usernameHelper} />
           {panelNotice && (
-            <p
-              className={`mt-2 text-xs ${
-                panelNotice.tone === 'error' ? 'text-rose-300' : 'text-cyan-300'
-              }`}
-            >
-              {panelNotice.text}
-            </p>
+            <p className={`mt-2 text-xs ${NOTICE_COLORS[panelNotice.tone]}`}>{panelNotice.text}</p>
           )}
         </div>
 
@@ -326,19 +305,9 @@ const SettingsPanel: FC<SettingsPanelProps> = ({
           <button
             onClick={handleCreateChallenge}
             disabled={shareState === ShareState.SHARING || !publicUsernameValidation.ok}
-            className={`w-full py-3 rounded-xl border font-bold text-center transition-colors shadow-lg ${
-              shareState === ShareState.SHARED
-                ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-400'
-                : 'bg-purple-500/20 border-purple-500/30 hover:bg-purple-500/30 text-purple-400'
-            } disabled:cursor-not-allowed disabled:opacity-50`}
+            className={`w-full py-3 rounded-xl border font-bold text-center transition-colors shadow-lg ${challengeStyle} disabled:cursor-not-allowed disabled:opacity-50`}
           >
-            {shareState === ShareState.SHARING
-              ? 'Generating...'
-              : shareState === ShareState.SHARED
-                ? 'Link shared'
-                : shareState === ShareState.COPIED
-                  ? 'Link copied'
-                  : 'Challenge A Friend'}
+            {challengeShareLabel(shareState)}
           </button>
           {shared?.key === shareKey && <ShareLink url={shared.url} state={shareState} />}
         </div>

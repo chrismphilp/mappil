@@ -5,6 +5,13 @@ interface OptionSelectorProps<T extends string> {
   getLabel?: (value: T) => string;
 }
 
+function optionStyle(selected: boolean) {
+  if (selected) {
+    return 'bg-linear-to-r from-cyan-500 to-blue-600 text-white border-cyan-300/25 shadow-lg shadow-blue-950/60 shadow-[0_10px_24px_rgba(37,99,235,0.45)]';
+  }
+  return 'bg-slate-800/85 text-slate-200 border-white/5 hover:bg-slate-700/90 hover:border-cyan-400/15 hover:text-white';
+}
+
 function OptionSelector<T extends string>({
   options,
   selected,
@@ -18,13 +25,9 @@ function OptionSelector<T extends string>({
           key={opt}
           aria-pressed={selected === opt}
           onClick={() => onChange(opt)}
-          className={`px-4 py-2.5 min-h-[44px] rounded-full text-sm font-semibold transition-colors flex items-center justify-center border ${
-            selected === opt
-              ? 'bg-linear-to-r from-cyan-500 to-blue-600 text-white border-cyan-300/25 shadow-lg shadow-blue-950/60 shadow-[0_10px_24px_rgba(37,99,235,0.45)]'
-              : 'bg-slate-800/85 text-slate-200 border-white/5 hover:bg-slate-700/90 hover:border-cyan-400/15 hover:text-white'
-          }`}
+          className={`px-4 py-2.5 min-h-[44px] rounded-full text-sm font-semibold transition-colors flex items-center justify-center border ${optionStyle(selected === opt)}`}
         >
-          {getLabel ? getLabel(opt) : opt}
+          {getLabel?.(opt) ?? opt}
         </button>
       ))}
     </div>

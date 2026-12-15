@@ -144,7 +144,9 @@ body {
   }
 }
 
-.starfield-paused > div {
+[data-paused="true"] > .starfield-background__nebula,
+[data-paused="true"] > .starfield-background__dust,
+[data-paused="true"] > .starfield-background__twinkle {
   animation-play-state: paused;
 }
 
@@ -192,6 +194,43 @@ body {
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .animate-spin, .animate-pulse { animation: none; }
+}
+
+@layer components {
+  .game-tools {
+    @apply fixed z-30 flex items-center gap-3;
+    bottom: max(var(--sab), 1.5rem);
+    left: max(var(--sal), 1.5rem);
+  }
+
+  .game-tool {
+    @apply flex size-12 items-center justify-center rounded-full border border-white/10 bg-slate-900/70 text-slate-300 shadow-xl backdrop-blur-xl;
+  }
+
+  .settings-panel {
+    @apply fixed inset-y-0 left-0 flex w-104 max-w-[calc(100vw-3rem)] flex-col gap-6 overflow-y-auto overscroll-contain border-r border-white/10 bg-[#141e33] p-6 shadow-[24px_0_80px_rgba(2,6,23,0.55)];
+  }
+
+  @media (max-width: 639px), (max-height: 500px), (pointer: coarse) {
+    .game-tools {
+      @apply gap-1 rounded-full border border-white/10 bg-slate-950/55 p-1 shadow-2xl backdrop-blur-xl;
+      bottom: max(var(--sab), 1rem);
+      left: max(var(--sal), 1rem);
+    }
+
+    .game-tool {
+      @apply size-11 border-transparent bg-transparent shadow-none backdrop-blur-none hover:bg-white/8;
+    }
+
+    .game-tool > svg {
+      @apply size-[18px];
+    }
+
+    .settings-panel {
+      @apply top-auto right-0 h-[85dvh] w-auto max-w-none rounded-t-3xl border-t border-r-0 bg-slate-900 shadow-none;
+      padding-bottom: max(1.5rem, var(--sab));
+    }
+  }
 }
 
 .game-hud {

@@ -60,6 +60,10 @@ const HUD: FC<HUDProps> = ({
   const [hasInteracted, setHasInteracted] = useState(false);
   const streakState = getStreakState(streak);
   const regionFlag = getRegionFlagEmoji(regionToFind);
+  let announcement = 'Game complete';
+  if (regionToFind) announcement = 'Find ' + regionToFind;
+  let triesLabel = `${3 - currentGuessErrors} tries left`;
+  if (currentGuessErrors === 2) triesLabel = '1 try left';
 
   useEffect(() => {
     if (!hasInteracted) {
@@ -73,7 +77,7 @@ const HUD: FC<HUDProps> = ({
         className={`game-hud-panel bg-slate-900/75 backdrop-blur-xl border-b sm:border sm:rounded-2xl pointer-events-auto ${STREAK_SHELL[streakState.key]}`}
       >
         <span className="sr-only" aria-live="polite">
-          {regionToFind ? 'Find ' + regionToFind : 'Game complete'}
+          {announcement}
         </span>
         {practice && (
           <div className="bg-cyan-400/15 py-1 text-center text-xs text-cyan-300">
@@ -105,7 +109,7 @@ const HUD: FC<HUDProps> = ({
             setHasInteracted(true);
             setCollapsed((value) => !value);
           }}
-          className="game-prompt flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left"
+          className="game-prompt group flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left"
         >
           <span className="game-prompt-text flex min-w-0 flex-1 items-baseline gap-2 sm:flex-col sm:gap-1">
             <span className="shrink-0 text-[10px] uppercase tracking-widest text-slate-400 sm:text-xs">
@@ -132,7 +136,7 @@ const HUD: FC<HUDProps> = ({
             </AnimatePresence>
           </span>
           <svg
-            className={`w-4 h-4 text-slate-500 transition-transform shrink-0 ${collapsed ? '' : 'rotate-180'}`}
+            className="w-4 h-4 text-slate-500 transition-transform shrink-0 group-aria-expanded:rotate-180"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -148,7 +152,7 @@ const HUD: FC<HUDProps> = ({
               {regionsFound} / {totalRegions} cleared
             </span>
             <span>
-              {3 - currentGuessErrors} {currentGuessErrors === 2 ? 'try' : 'tries'} left
+              {triesLabel}
             </span>
             <button
               onClick={onSkip}

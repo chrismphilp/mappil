@@ -7,7 +7,9 @@ import {
   describeRuleset,
 } from '../../lib/ruleset';
 import { getRunGrade, getScoreBreakdownLines } from '../../lib/scoring';
-import ShareLink from './ShareLink';
+import ShareLink, { challengeShareLabel } from './ShareLink';
+import UsernameHint from './UsernameHint';
+import { buildComparisonRows, formatDuration, type ComparisonRow } from './resultComparison';
 import { shareChallengeLink } from '../../lib/share';
 import {
   getUsernameValidationMessage,
@@ -24,7 +26,7 @@ import {
   ShareState,
   SubmitState,
 } from '../../types/game.types';
-import type { PersonalBestFlag, RecordRunResult, RulesetBest } from '../../types/profile.types';
+import type { PersonalBestFlag, RecordRunResult } from '../../types/profile.types';
 
 interface GameCompleteModalProps {
   runResult: RecordRunResult | null;
@@ -70,13 +72,11 @@ interface ShareConfig {
   ctaLabel: string;
 }
 
-interface ComparisonRow {
-  label: string;
-  previous: string;
-  current: string;
-  delta: string;
-  tone: 'better' | 'worse' | 'tied';
-}
+const COMPARISON_COLORS = {
+  better: 'text-emerald-300',
+  worse: 'text-rose-300',
+  tied: 'text-cyan-300',
+};
 
 function getLeaderboardActionLabel(args: {
   challengeType?: ChallengeType;
@@ -118,111 +118,6 @@ const PERSONAL_BEST_LABELS: Record<
     tied: 'Bonus Haul Tied',
   },
 };
-
-function formatDuration(secs: number): string {
-  const minutes = Math.floor(secs / 60);
-  const seconds = secs % 60;
-  return `${minutes}:${seconds.toString().padStart(2, '0')}`;
-}
-
-function buildComparisonRows(args: {
-  previousBest: RulesetBest;
-  score: number;
-  errors: number;
-  bestStreak: number;
-  durationSecs: number;
-  skippedCount: number;
-}): ComparisonRow[] {
-  const rows: ComparisonRow[] = [];
-
-  rows.push({
-    label: 'Score',
-    previous: `${args.previousBest.highestScore} pts`,
-    current: `${args.score} pts`,
-    delta:
-      args.score === args.previousBest.highestScore
-        ? 'Matched'
-        : `${args.score > args.previousBest.highestScore ? '+' : ''}${args.score - args.previousBest.highestScore}`,
-    tone:
-      args.score > args.previousBest.highestScore
-        ? 'better'
-        : args.score < args.previousBest.highestScore
-          ? 'worse'
-          : 'tied',
-  });
-
-  rows.push({
-    label: 'Errors',
-    previous: `${args.previousBest.fewestErrors}`,
-    current: `${args.errors}`,
-    delta:
-      args.errors === args.previousBest.fewestErrors
-        ? 'Matched'
-        : `${args.errors < args.previousBest.fewestErrors ? '-' : '+'}${Math.abs(args.errors - args.previousBest.fewestErrors)}`,
-    tone:
-      args.errors < args.previousBest.fewestErrors
-        ? 'better'
-        : args.errors > args.previousBest.fewestErrors
-          ? 'worse'
-          : 'tied',
-  });
-
-  rows.push({
-    label: 'Best Streak',
-    previous: `${args.previousBest.bestStreak}`,
-    current: `${args.bestStreak}`,
-    delta:
-      args.bestStreak === args.previousBest.bestStreak
-        ? 'Matched'
-        : `${args.bestStreak > args.previousBest.bestStreak ? '+' : ''}${args.bestStreak - args.previousBest.bestStreak}`,
-    tone:
-      args.bestStreak > args.previousBest.bestStreak
-        ? 'better'
-        : args.bestStreak < args.previousBest.bestStreak
-          ? 'worse'
-          : 'tied',
-  });
-
-  if (args.previousBest.fastestCleanClearSecs !== null || (args.errors === 0 && args.skippedCount === 0)) {
-    const currentCleanTime = args.errors === 0 && args.skippedCount === 0 ? args.durationSecs : null;
-    const previousCleanTime = args.previousBest.fastestCleanClearSecs;
-
-    let delta = 'No clean clear';
-    let tone: ComparisonRow['tone'] = 'worse';
-
-    if (currentCleanTime !== null && previousCleanTime === null) {
-      delta = 'First clean clear';
-      tone = 'better';
-    } else if (currentCleanTime === null && previousCleanTime !== null) {
-      delta = 'Need a clean clear';
-      tone = 'worse';
-    } else if (currentCleanTime !== null && previousCleanTime !== null) {
-      if (currentCleanTime === previousCleanTime) {
-        delta = 'Matched';
-        tone = 'tied';
-      } else if (currentCleanTime < previousCleanTime) {
-        delta = `${previousCleanTime - currentCleanTime}s faster`;
-        tone = 'better';
-      } else {
-        delta = `${currentCleanTime - previousCleanTime}s slower`;
-        tone = 'worse';
-      }
-    } else {
-      delta = 'No clean clear';
-      tone = 'tied';
-    }
-
-    rows.push({
-      label: 'Clean Clear',
-      previous: previousCleanTime === null ? 'None' : formatDuration(previousCleanTime),
-      current: currentCleanTime === null ? 'None' : formatDuration(currentCleanTime),
-      delta,
-      tone,
-    });
-  }
-
-  return rows;
-}
 
 function getNextDifficulty(current: Difficulty): Difficulty | null {
   if (current === Difficulty.EASY) return Difficulty.MEDIUM;
@@ -282,15 +177,13 @@ function buildPrimaryAction(args: {
     };
   }
 
-  if (args.errors === 0 && args.difficulty !== Difficulty.HARD) {
-    const harder = getNextDifficulty(args.difficulty);
-    if (harder) {
-      return {
-        label: `Try ${harder}`,
-        helper: 'You cleared this cleanly. Push the map density up one notch.',
-        onClick: () => args.onStartFreePlay(harder, args.continent, args.gameMode),
-      };
-    }
+  const harder = getNextDifficulty(args.difficulty);
+  if (args.errors === 0 && harder) {
+    return {
+      label: `Try ${harder}`,
+      helper: 'You cleared this cleanly. Push the map density up one notch.',
+      onClick: () => args.onStartFreePlay(harder, args.continent, args.gameMode),
+    };
   }
 
   if (args.errors <= 1 && args.gameMode === GameMode.QUICK) {
@@ -404,22 +297,66 @@ function buildResultShareConfig(args: {
   };
 }
 
-function getChallengeShareLabel(args: {
-  challengeType?: ChallengeType;
-  shareState: ShareState;
-}): string {
-  if (args.shareState === ShareState.SHARING) {
-    return 'Generating...';
+function resultShareLabel(state: ShareState, defaultLabel: string) {
+  if (state === ShareState.SHARING) return 'Sharing...';
+  if (state === ShareState.SHARED) return 'Result shared';
+  if (state === ShareState.COPIED) return 'Result copied';
+  return defaultLabel;
+}
+
+function scoreSummary(bonusScore: number, errors: number) {
+  let bonus = 'This run was mostly built on base points.';
+  if (bonusScore > 0) bonus = `${bonusScore} bonus points helped shape this run.`;
+  if (errors === 0) return bonus + ' No errors on the board.';
+  if (errors === 1) return bonus + ' 1 error still left room to improve.';
+  return bonus + ` ${errors} errors still left room to improve.`;
+}
+
+function BestComparison({ rows, rulesetLabel }: { rows: ComparisonRow[]; rulesetLabel: string }) {
+  if (rows.length === 0) {
+    return (
+      <div className="rounded-2xl bg-slate-800/45 border border-white/5 p-4">
+        <div className="text-[10px] uppercase tracking-[0.24em] text-slate-500">
+          First Local Benchmark
+        </div>
+        <div className="mt-2 text-white font-semibold">
+          This is the first saved run for {rulesetLabel} on this device.
+        </div>
+        <div className="mt-2 text-sm text-slate-400">
+          Future attempts will compare score, errors, streak, and clean-clear time against this mark.
+        </div>
+      </div>
+    );
   }
 
-  if (args.shareState === ShareState.SHARED) {
-    return 'Link shared';
-  }
-
-  if (args.shareState === ShareState.COPIED) return 'Link copied';
-  return args.challengeType === ChallengeType.FRIEND
-    ? 'Share Rematch Link'
-    : 'Challenge A Friend';
+  return (
+    <div className="rounded-2xl bg-slate-800/45 border border-white/5 p-4">
+      <div className="flex items-center justify-between gap-3 mb-3">
+        <h3 className="text-sm font-semibold uppercase tracking-[0.22em] text-slate-300">
+          Compared To Your Best
+        </h3>
+        <span className="text-xs text-slate-500">Same ruleset</span>
+      </div>
+      <div className="space-y-3">
+        {rows.map((row) => (
+          <div key={row.label} className="rounded-xl border border-white/6 bg-slate-950/25 px-4 py-3">
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-white">{row.label}</div>
+                <div className="text-xs text-slate-500 mt-1">Best: {row.previous}</div>
+              </div>
+              <div className="text-right shrink-0">
+                <div className="text-base font-bold text-white">{row.current}</div>
+                <div className={`text-xs font-semibold mt-1 ${COMPARISON_COLORS[row.tone]}`}>
+                  {row.delta}
+                </div>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 const GameCompleteModal: FC<GameCompleteModalProps> = ({
@@ -515,9 +452,13 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
       if (!confetti || cancelled || !celebration.current) return;
       const burst = confetti.create(celebration.current, { resize: true });
       reset = () => burst.reset();
+      let particleCount = 145;
+      let spread = 90;
+      if (isCoarsePointer) particleCount = 70;
+      if (grade.letter === 'S') spread = 115;
       burst({
-        particleCount: isCoarsePointer ? 70 : 145,
-        spread: grade.letter === 'S' ? 115 : 90,
+        particleCount,
+        spread,
         origin: { y: 0.48 },
         colors: ['#34d399', '#38bdf8', '#fbbf24', '#f472b6', '#a78bfa'],
       });
@@ -602,14 +543,14 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
     const fresh = runResult.newBests.map((flag) => ({
       key: `new-${flag}`,
       text: PERSONAL_BEST_LABELS[flag].fresh,
-      tone: 'emerald',
+      style: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300',
     }));
     const tied = runResult.tiedBests
       .filter((flag) => !runResult.newBests.includes(flag))
       .map((flag) => ({
         key: `tied-${flag}`,
         text: PERSONAL_BEST_LABELS[flag].tied,
-        tone: 'amber',
+        style: 'bg-amber-500/15 border-amber-500/30 text-amber-300',
       }));
 
     return [...fresh, ...tied];
@@ -628,7 +569,8 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
       skippedCount,
     });
   }, [bestStreak, durationSecs, errors, runResult, score, skippedCount]);
-  const profileActionLabel = personalBestBadges.length > 0 ? 'View Updated Profile' : 'View Progress Profile';
+  let profileActionLabel = 'View Progress Profile';
+  if (personalBestBadges.length) profileActionLabel = 'View Updated Profile';
 
   const resultShareConfig = useMemo(
     () =>
@@ -724,11 +666,12 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
       if (!shareId) throw new Error('Failed to create a challenge link.');
 
       const url = `${window.location.origin}/play?challenge=${encodeURIComponent(shareId)}`;
-      const title = challengeType === ChallengeType.FRIEND ? 'Mappil Rematch Challenge' : 'Mappil Friend Challenge';
-      const text =
-        challengeType === ChallengeType.FRIEND
-          ? `I just improved my Mappil friend challenge run to ${score} points with ${errors} errors and a ${bestStreak} streak. Same seed, same rules. Can you beat it?`
-          : `I just scored ${score} points on ${rulesetLabel} in Mappil with ${errors} errors and a ${bestStreak} streak. I turned it into a same-seed challenge. Can you beat it?`;
+      let title = 'Mappil Friend Challenge';
+      let text = `I just scored ${score} points on ${rulesetLabel} in Mappil with ${errors} errors and a ${bestStreak} streak. I turned it into a same-seed challenge. Can you beat it?`;
+      if (challengeType === ChallengeType.FRIEND) {
+        title = 'Mappil Rematch Challenge';
+        text = `I just improved my Mappil friend challenge run to ${score} points with ${errors} errors and a ${bestStreak} streak. Same seed, same rules. Can you beat it?`;
+      }
 
       setChallengeShareState(await shareChallengeLink(title, text, url));
     } catch (error: any) {
@@ -754,6 +697,19 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
       setErrorMsg(error.message ?? 'Failed to share this result.');
     }
   };
+
+  let submitLabel = 'Submit';
+  if (submitState === SubmitState.SUBMITTING) submitLabel = 'Submitting...';
+  let suggestionLayout = 'grid gap-4';
+  if (nextSuggestion) suggestionLayout += ' lg:grid-cols-2';
+  let resultStyle = 'bg-slate-800/95 border-cyan-400/20 hover:bg-slate-700 text-slate-100';
+  if (resultShareState === ShareState.SHARED) {
+    resultStyle = 'bg-cyan-500/18 border-cyan-400/30 text-cyan-200';
+  }
+  let challengeStyle = 'bg-purple-500/20 border-purple-500/30 hover:bg-purple-500/30 text-purple-300';
+  if (challengeShareState === ShareState.SHARED) {
+    challengeStyle = 'bg-emerald-500/20 border-emerald-500/30 text-emerald-300';
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
@@ -809,23 +765,14 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
                 {score}
               </div>
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-300">
-                {bonusScore > 0
-                  ? `${bonusScore} bonus points helped shape this run.`
-                  : 'This run was mostly built on base points.'}{' '}
-                {errors === 0
-                  ? 'No errors on the board.'
-                  : `${errors} errors still left room to improve.`}
+                {scoreSummary(bonusScore, errors)}
               </p>
               {personalBestBadges.length > 0 && (
                 <div className="flex flex-wrap gap-2 mt-4">
                   {personalBestBadges.map((badge) => (
                     <span
                       key={badge.key}
-                      className={`px-3 py-1 rounded-full text-[10px] sm:text-xs font-semibold uppercase tracking-widest border ${
-                        badge.tone === 'emerald'
-                          ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
-                          : 'bg-amber-500/15 border-amber-500/30 text-amber-300'
-                      }`}
+                      className={`px-3 py-1 rounded-full text-[10px] sm:text-xs font-semibold uppercase tracking-widest border ${badge.style}`}
                     >
                       {badge.text}
                     </span>
@@ -856,54 +803,7 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
         </div>
 
         <div className="grid gap-5 mb-5 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
-          {comparisonRows.length > 0 ? (
-            <div className="rounded-2xl bg-slate-800/45 border border-white/5 p-4">
-              <div className="flex items-center justify-between gap-3 mb-3">
-                <h3 className="text-sm font-semibold uppercase tracking-[0.22em] text-slate-300">
-                  Compared To Your Best
-                </h3>
-                <span className="text-xs text-slate-500">Same ruleset</span>
-              </div>
-              <div className="space-y-3">
-                {comparisonRows.map((row) => (
-                  <div key={row.label} className="rounded-xl border border-white/6 bg-slate-950/25 px-4 py-3">
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold text-white">{row.label}</div>
-                        <div className="text-xs text-slate-500 mt-1">Best: {row.previous}</div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <div className="text-base font-bold text-white">{row.current}</div>
-                        <div
-                          className={`text-xs font-semibold mt-1 ${
-                            row.tone === 'better'
-                              ? 'text-emerald-300'
-                              : row.tone === 'worse'
-                                ? 'text-rose-300'
-                                : 'text-cyan-300'
-                          }`}
-                        >
-                          {row.delta}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="rounded-2xl bg-slate-800/45 border border-white/5 p-4">
-              <div className="text-[10px] uppercase tracking-[0.24em] text-slate-500">
-                First Local Benchmark
-              </div>
-              <div className="mt-2 text-white font-semibold">
-                This is the first saved run for {rulesetLabel} on this device.
-              </div>
-              <div className="mt-2 text-sm text-slate-400">
-                Future attempts will compare score, errors, streak, and clean-clear time against this mark.
-              </div>
-            </div>
-          )}
+          <BestComparison rows={comparisonRows} rulesetLabel={rulesetLabel} />
 
           <div className="rounded-2xl bg-slate-800/45 border border-white/5 p-4">
             <div className="flex items-center justify-between mb-3">
@@ -939,7 +839,7 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
           <div className="text-[10px] uppercase tracking-[0.24em] text-slate-400 font-semibold mb-3">
             Recommended Next Step
           </div>
-          <div className={`grid gap-4 ${nextSuggestion ? 'lg:grid-cols-2' : ''}`}>
+          <div className={suggestionLayout}>
             <div className="rounded-2xl bg-linear-to-r from-emerald-500/12 to-cyan-500/12 border border-emerald-500/20 p-4">
               <div className="text-white font-semibold text-lg">{primaryAction.label}</div>
               <div className="text-sm text-slate-300 mt-1">{primaryAction.helper}</div>
@@ -982,20 +882,10 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
                 disabled={submitState === SubmitState.SUBMITTING || !publicUsernameValidation.ok}
                 className="shrink-0 px-4 py-3 rounded-xl bg-cyan-500/20 text-cyan-300 font-semibold hover:bg-cyan-500/30 disabled:opacity-50 transition-colors"
               >
-                {submitState === SubmitState.SUBMITTING ? 'Submitting...' : 'Submit'}
+                {submitLabel}
               </button>
             </div>
-            <p
-              className={`mt-2 text-xs ${
-                usernameHelper.tone === 'error'
-                  ? 'text-rose-300'
-                  : usernameHelper.tone === 'success'
-                    ? 'text-emerald-300'
-                    : 'text-slate-500'
-              }`}
-            >
-              {usernameHelper.text}
-            </p>
+            <UsernameHint {...usernameHelper} />
           </form>
         )}
 
@@ -1048,17 +938,9 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
             type="button"
             onClick={handleShareResult}
             disabled={resultShareState === ShareState.SHARING}
-            className={`w-full py-3 rounded-xl border font-semibold transition-colors ${
-              resultShareState === ShareState.SHARED
-                ? 'bg-cyan-500/18 border-cyan-400/30 text-cyan-200'
-                : 'bg-slate-800/95 border-cyan-400/20 hover:bg-slate-700 text-slate-100'
-            }`}
+            className={`w-full py-3 rounded-xl border font-semibold transition-colors ${resultStyle}`}
           >
-            {resultShareState === ShareState.SHARING
-              ? 'Sharing...'
-              : resultShareState === ShareState.SHARED
-                ? 'Result shared'
-                : resultShareState === ShareState.COPIED ? 'Result copied' : resultShareConfig.ctaLabel}
+            {resultShareLabel(resultShareState, resultShareConfig.ctaLabel)}
           </button>
 
           {!isDailyChallenge && (
@@ -1066,16 +948,9 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
               type="button"
               onClick={handleShareChallenge}
               disabled={challengeShareState === ShareState.SHARING || !publicUsernameValidation.ok}
-              className={`w-full py-3 rounded-xl border font-semibold transition-colors ${
-                challengeShareState === ShareState.SHARED
-                  ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-300'
-                  : 'bg-purple-500/20 border-purple-500/30 hover:bg-purple-500/30 text-purple-300'
-              } disabled:opacity-50`}
+              className={`w-full py-3 rounded-xl border font-semibold transition-colors ${challengeStyle} disabled:opacity-50`}
             >
-              {getChallengeShareLabel({
-                challengeType,
-                shareState: challengeShareState,
-              })}
+              {challengeShareLabel(challengeShareState, challengeType)}
             </button>
           )}
 

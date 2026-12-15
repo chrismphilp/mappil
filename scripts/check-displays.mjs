@@ -26,13 +26,12 @@ const desktopSizes = [
 ];
 const country = 'Democratic Republic of the Congo';
 
-async function checkDisplays(browser, url, touch) {
-  const sizes = touch ? touchSizes : desktopSizes;
+async function checkDisplays(browser, url, { sizes, touch, deviceScaleFactor, label }) {
   const page = await browser.newPage({
     viewport: { width: sizes[0][0], height: sizes[0][1] },
     hasTouch: touch,
     isMobile: touch,
-    deviceScaleFactor: touch ? 2 : 1,
+    deviceScaleFactor,
     reducedMotion: 'reduce',
   });
   const errors = [];
@@ -59,7 +58,10 @@ async function checkDisplays(browser, url, touch) {
   });
   await page.goto(url);
   const button = (name) => page.getByRole('button', { name, exact: typeof name === 'string' });
-  const press = (name) => (touch ? button(name).tap() : button(name).click());
+  const press = (name) => {
+    if (touch) return button(name).tap();
+    return button(name).click();
+  };
   const canvas = page.locator('.scene-container canvas');
   await button('Skip').waitFor();
   assert.equal(await page.locator('#about, [aria-label="About Mappil"]').count(), 0);
@@ -108,21 +110,20 @@ async function checkDisplays(browser, url, touch) {
             issues.push('obscured ' + label);
           if (touch && (r.width < 44 || r.height < 44)) issues.push('small target ' + label);
         }
-        if (innerHeight <= 500 && innerWidth > innerHeight) {
-          const radius = innerHeight * 0.32;
-          if (
-            prompt.getBoundingClientRect().left < innerWidth / 2 + radius ||
-            document.querySelector('.game-hint').getBoundingClientRect().right > innerWidth / 2 - radius
-          )
-            issues.push('controls cover the globe');
-        }
+        if (innerHeight > 500 || innerWidth <= innerHeight) return issues;
+        const radius = innerHeight * 0.32;
+        if (
+          prompt.getBoundingClientRect().left < innerWidth / 2 + radius ||
+          document.querySelector('.game-hint').getBoundingClientRect().right > innerWidth / 2 - radius
+        )
+          issues.push('controls cover the globe');
         return issues;
       },
       { touch, country },
     );
     assert.deepEqual(issues, [], width + '×' + height + ' ' + issues.join(', '));
   }
-  console.log(touch ? 'Touch' : 'Desktop', sizes.map((s) => s.join('×')).join(' '));
+  console.log(label, sizes.map((s) => s.join('×')).join(' '));
   if (touch) {
     await press(/Got it/);
     await resize(390, 844);
@@ -146,7 +147,7 @@ async function checkDisplays(browser, url, touch) {
       await page.mouse.move(180, 320);
       await page.mouse.wheel(0, 300);
       await page.waitForFunction(
-        () => document.querySelector('dialog .overflow-y-auto')?.scrollTop > 0,
+        () => document.querySelector('dialog .settings-panel')?.scrollTop > 0,
       );
       await resize(1120, 695);
       await resize(1120, 740);
@@ -212,13 +213,21 @@ async function checkDisplays(browser, url, touch) {
   await page.close();
 }
 
-const useWebKit = process.argv.includes('--webkit');
-const browser = useWebKit ? await webkit.launch() : await chromium.launch({ channel: 'chromium' });
+async function launchBrowser() {
+  if (process.argv.includes('--webkit')) return webkit.launch();
+  return chromium.launch({ channel: 'chromium' });
+}
+
+const browser = await launchBrowser();
 const server = await serveExport('out');
 try {
   console.log(browser.browserType().name(), browser.version());
-  await checkDisplays(browser, server.url, true);
-  await checkDisplays(browser, server.url, false);
+  await checkDisplays(browser, server.url, {
+    label: 'Touch', sizes: touchSizes, touch: true, deviceScaleFactor: 2,
+  });
+  await checkDisplays(browser, server.url, {
+    label: 'Desktop', sizes: desktopSizes, touch: false, deviceScaleFactor: 1,
+  });
 } finally {
   await browser.close();
   server.close();

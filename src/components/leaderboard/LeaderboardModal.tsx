@@ -65,17 +65,14 @@ function getToneClasses(tone: 'free' | 'daily' | 'friend') {
   };
 }
 
+const PODIUM_SIZES = ['sm:order-2 sm:min-h-60', 'sm:order-1 sm:min-h-52', 'sm:order-3 sm:min-h-48'];
+
 function LeaderboardSkeleton() {
   return (
     <div className="space-y-4 animate-pulse">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
-        {[0, 1, 2].map((index) => (
-          <div
-            key={index}
-            className={`rounded-[1.75rem] border border-white/6 bg-slate-800/55 p-4 ${
-              index === 0 ? 'sm:order-2 sm:min-h-60' : index === 1 ? 'sm:order-1 sm:min-h-52' : 'sm:order-3 sm:min-h-48'
-            }`}
-          >
+        {PODIUM_SIZES.map((size) => (
+          <div key={size} className={`rounded-[1.75rem] border border-white/6 bg-slate-800/55 p-4 ${size}`}>
             <div className="h-10 w-10 rounded-full bg-slate-700/70" />
             <div className="mt-4 h-5 w-2/3 rounded-full bg-slate-700/70" />
             <div className="mt-3 h-10 w-24 rounded-full bg-slate-700/60" />
