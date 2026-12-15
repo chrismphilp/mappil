@@ -42,7 +42,9 @@ try {
       draws = 0;
     const matrix = gl.uniformMatrix4fv;
     gl.uniformMatrix4fv = function (location, transpose, value) {
-      if (orientation === undefined && locations.has(location)) orientation = value[0];
+      // The unscaled ocean draws first. Three.js reuses its last matrix when
+      // the camera is stationary, so keep that reading until the next upload.
+      if (draws === 0 && locations.has(location)) orientation = value[0];
       return matrix.apply(this, arguments);
     };
     for (const method of ['drawElements', 'drawArrays']) {
@@ -55,7 +57,6 @@ try {
     window.globeFrames = [];
     function sample(time) {
       if (draws) window.globeFrames.push({ time, draws, orientation });
-      orientation = undefined;
       draws = 0;
       requestAnimationFrame(sample);
     }
