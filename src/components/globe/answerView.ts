@@ -14,10 +14,9 @@ export function getAnswerView(
   map: WorldMap,
 ): View | null {
   if (feedback.outcome === 'wrong') return null;
-  if (feedback.outcome === 'correct') {
-    // Only back out of a close-up. Keep the player's bearing.
-    return start.altitude < 1 ? { ...start, altitude: 1 } : null;
-  }
+  // Only back out of a close-up. Keep the player's bearing.
+  if (feedback.outcome === 'correct' && start.altitude >= 1) return null;
+  if (feedback.outcome === 'correct') return { ...start, altitude: 1 };
 
   const focus = map.features.find((f) => f.properties.name_long === feedback.skippedRegion)
     ?.properties.focus;

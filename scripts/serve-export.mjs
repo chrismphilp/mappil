@@ -7,7 +7,8 @@ export async function serveExport(directory) {
   const root = resolve(directory);
   const server = createServer(async (request, response) => {
     const path = new URL(request.url, 'http://localhost').pathname;
-    const file = resolve(root, '.' + (path.endsWith('/') ? path + 'index.html' : path));
+    let file = resolve(root, '.' + path);
+    if (path.endsWith('/')) file = resolve(file, 'index.html');
     const mime = {
       '.html': 'text/html',
       '.css': 'text/css',

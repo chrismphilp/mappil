@@ -15,26 +15,37 @@ function area([ring]) {
   return Math.abs(sum);
 }
 
+function simplifyAntarctica(main, parts) {
+  // Preserve all islands and the pole seam. Reject a simplified ring that
+  // crosses itself or overlaps another part instead of publishing it.
+  const points = main[0].map(([x, y]) => ({ x, y }));
+  const ring = simplify(points, 0.06, true).map(({ x, y }) => [x, y]);
+  const candidate = polygon([ring, ...main.slice(1)]);
+  if (
+    !booleanValid(candidate) ||
+    kinks(candidate).features.length ||
+    parts.some((part) => part !== main && !booleanDisjoint(candidate, polygon(part)))
+  ) {
+    throw new Error('Invalid Antarctic coastline');
+  }
+  main[0] = ring;
+}
+
+function polygonParts(geometry) {
+  if (geometry.type === 'Polygon') return [geometry.coordinates];
+  return geometry.coordinates;
+}
+
+function largerPolygon(a, b) {
+  if (area(a) > area(b)) return a;
+  return b;
+}
+
 export function prepareRegions(data) {
   for (const { geometry, properties } of data.features) {
-    const parts = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
-    const main = parts.reduce((a, b) => (area(a) > area(b) ? a : b));
-
-    if (properties.name_long === 'Antarctica') {
-      // Preserve all islands and the pole seam. Reject a simplified ring that
-      // crosses itself or overlaps another part instead of publishing it.
-      const points = main[0].map(([x, y]) => ({ x, y }));
-      const ring = simplify(points, 0.06, true).map(({ x, y }) => [x, y]);
-      const candidate = polygon([ring, ...main.slice(1)]);
-      if (
-        !booleanValid(candidate) ||
-        kinks(candidate).features.length ||
-        parts.some((part) => part !== main && !booleanDisjoint(candidate, polygon(part)))
-      ) {
-        throw new Error('Invalid Antarctic coastline');
-      }
-      main[0] = ring;
-    }
+    const parts = polygonParts(geometry);
+    const main = parts.reduce(largerPolygon);
+    if (properties.name_long === 'Antarctica') simplifyAntarctica(main, parts);
 
     const [lng, lat] = polylabel(main, 0.001);
     if (!booleanPointInPolygon([lng, lat], polygon(main))) {

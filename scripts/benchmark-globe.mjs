@@ -4,20 +4,26 @@ import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { serveExport } from './serve-export.mjs';
 
-const tablet = process.argv.includes('--tablet');
-const touchScreen = tablet || process.argv.includes('--mobile');
-const landscape = process.argv.includes('--landscape');
-const [width, height] = tablet ? [768, 1024] : touchScreen ? [390, 844] : [1280, 800];
-const viewport = touchScreen && landscape ? { width: height, height: width } : { width, height };
+function displayProfile() {
+  if (process.argv.includes('--tablet')) return { width: 768, height: 1024, touch: true, dpr: 2 };
+  if (process.argv.includes('--mobile')) return { width: 390, height: 844, touch: true, dpr: 2 };
+  return { width: 1280, height: 800, touch: false, dpr: 1 };
+}
+
+const { width, height, touch: touchScreen, dpr } = displayProfile();
+let viewport = { width, height };
+if (touchScreen && process.argv.includes('--landscape')) viewport = { width: height, height: width };
+const launchOptions = {};
+if (!process.env.SOFTWARE) launchOptions.channel = 'chromium';
 const server = await serveExport(process.argv[2] ?? 'out');
 let browser;
 try {
-  browser = await chromium.launch(process.env.SOFTWARE ? {} : { channel: 'chromium' });
+  browser = await chromium.launch(launchOptions);
   const page = await browser.newPage({
     viewport,
     hasTouch: touchScreen,
     isMobile: touchScreen,
-    deviceScaleFactor: touchScreen ? 2 : 1,
+    deviceScaleFactor: dpr,
   });
   page.setDefaultTimeout(12000);
   page.on('pageerror', (error) => {
@@ -101,21 +107,22 @@ try {
         over25ms: intervals.filter((t) => t > 25).length,
       }),
     );
-    if (name === 'paused') assert.equal(frames.length, 0);
-    else {
-      assert.ok(frames.length > 10, 'no rendering during ' + name);
-      if (name === 'rotate') {
-        assert.ok(moving >= frames.length * 0.95, 'repeated camera poses during rotation');
-        assert.ok(maxStep < 0.01, 'rotation jumped');
-      }
-      if (process.env.MAX_FRAME_MS && p(1) > Number(process.env.MAX_FRAME_MS)) {
-        // Keep sampling the remaining interactions even if one phase misses its budget.
-        console.error('Frame budget exceeded during ' + name);
-        process.exitCode = 1;
-      }
-      if (['drag', 'resume', 'drag after skip'].includes(name))
-        assert.ok(moving > 10, 'camera stalled during ' + name);
+    if (name === 'paused') {
+      assert.equal(frames.length, 0);
+      return;
     }
+    assert.ok(frames.length > 10, 'no rendering during ' + name);
+    if (name === 'rotate') {
+      assert.ok(moving >= frames.length * 0.95, 'repeated camera poses during rotation');
+      assert.ok(maxStep < 0.01, 'rotation jumped');
+    }
+    if (process.env.MAX_FRAME_MS && p(1) > Number(process.env.MAX_FRAME_MS)) {
+      // Keep sampling the remaining interactions even if one phase misses its budget.
+      console.error('Frame budget exceeded during ' + name);
+      process.exitCode = 1;
+    }
+    if (['drag', 'resume', 'drag after skip'].includes(name))
+      assert.ok(moving > 10, 'camera stalled during ' + name);
   }
   await measure('rotate', () => page.waitForTimeout(Number(process.env.ROTATE_MS ?? 4000)));
   const x = viewport.width / 2,
@@ -160,9 +167,11 @@ try {
       await touch('touchEnd', []);
       return;
     }
-    for (let i = 0; i < 28; i++) {
-      await page.mouse.wheel(0, i < 14 ? -100 : 100);
-      await page.waitForTimeout(45);
+    for (const delta of [-100, 100]) {
+      for (let i = 0; i < 14; i++) {
+        await page.mouse.wheel(0, delta);
+        await page.waitForTimeout(45);
+      }
     }
   });
   if (touchScreen) {

@@ -16,56 +16,54 @@ export interface GeoJsonLoadState {
   fraction?: number;
 }
 
-export async function loadGeoJson(
-  onStateChange?: (state: GeoJsonLoadState) => void,
-  signal?: AbortSignal,
-): Promise<WorldMap> {
-  if (!geoJsonData) {
-    onStateChange?.({ stage: 'loading' });
-    const response = await fetch('/data/world.optimized.geo.json?v=2', { signal });
-    if (!response.ok) throw new Error('Region data unavailable');
-    const total = Number(response.headers.get('Content-Length'));
-    // A compressed Content-Length cannot be compared to decoded stream bytes.
-    let text: string;
-    if (response.body && total > 0 && !response.headers.get('Content-Encoding')) {
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let received = 0;
-      text = '';
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        text += decoder.decode(value, { stream: true });
-        received += value.length;
-        onStateChange?.({ stage: 'loading', fraction: received / total });
-      }
-      text += decoder.decode();
-    } else {
-      text = await response.text();
-    }
-    onStateChange?.({ stage: 'parsing' });
-    const parsed: WorldMap = JSON.parse(text);
-    if (
-      !Array.isArray(parsed?.features) ||
-      !parsed.features.length ||
-      !parsed.features.every(
-        ({ properties: p, geometry: g }) =>
-          p?.name_long &&
-          p.continent &&
-          Number.isFinite(p.pop_est) &&
-          Number.isFinite(p.focus?.lat) &&
-          Number.isFinite(p.focus.lng) &&
-          Number.isFinite(p.focus.width) &&
-          Number.isFinite(p.focus.height) &&
-          (g?.type === 'Polygon' || g?.type === 'MultiPolygon') &&
-          g.coordinates?.length,
-      )
-    ) {
-      throw new Error('Invalid region data');
-    }
-    geoJsonData = parsed;
+type ReportProgress = (state: GeoJsonLoadState) => void;
+
+async function readMapResponse(response: Response, report?: ReportProgress) {
+  const total = Number(response.headers.get('Content-Length'));
+  // A compressed Content-Length cannot be compared to decoded stream bytes.
+  const compressed = response.headers.get('Content-Encoding');
+  if (!response.body || compressed || !Number.isFinite(total) || total <= 0) {
+    return response.text();
   }
-  onStateChange?.({ stage: 'ready', fraction: 1 });
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let received = 0;
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    text += decoder.decode(value, { stream: true });
+    received += value.length;
+    report?.({ stage: 'loading', fraction: received / total });
+  }
+}
+
+function validRegion({ properties, geometry }: WorldMap['features'][number]) {
+  if (!properties?.name_long || !properties.continent || !properties.focus) return false;
+  if (geometry?.type !== 'Polygon' && geometry?.type !== 'MultiPolygon') return false;
+  const { lat, lng, width, height } = properties.focus;
+  if (!geometry.coordinates?.length) return false;
+  return [properties.pop_est, lat, lng, width, height].every(Number.isFinite);
+}
+
+async function fetchMap(report?: ReportProgress, signal?: AbortSignal): Promise<WorldMap> {
+  report?.({ stage: 'loading' });
+  const response = await fetch('/data/world.optimized.geo.json?v=2', { signal });
+  if (!response.ok) throw new Error('Region data unavailable');
+
+  const text = await readMapResponse(response, report);
+  report?.({ stage: 'parsing' });
+  const map: WorldMap = JSON.parse(text);
+  if (!Array.isArray(map?.features) || !map.features.length || !map.features.every(validRegion)) {
+    throw new Error('Invalid region data');
+  }
+  return map;
+}
+
+export async function loadGeoJson(report?: ReportProgress, signal?: AbortSignal): Promise<WorldMap> {
+  geoJsonData ??= await fetchMap(report, signal);
+  report?.({ stage: 'ready', fraction: 1 });
   return geoJsonData;
 }
 
@@ -83,6 +81,11 @@ const POPULATION_THRESHOLDS: Record<Difficulty, number> = {
 const OCEANIA_EASY = ['Australia', 'New Zealand', 'Papua New Guinea', 'Fiji', 'Solomon Islands'];
 const OCEANIA_MEDIUM = [...OCEANIA_EASY, 'Vanuatu', 'Samoa', 'Tonga', 'Guam', 'New Caledonia'];
 
+const OCEANIA_POOLS = {
+  [Difficulty.EASY]: OCEANIA_EASY,
+  [Difficulty.MEDIUM]: OCEANIA_MEDIUM,
+};
+
 export function getFilteredRegions(
   difficulty: Difficulty,
   continent?: ContinentFilter,
@@ -94,12 +97,13 @@ export function getFilteredRegions(
   );
   const names = features.map((f) => f.properties.name_long);
   if (!legacy && continent === ContinentFilter.OCEANIA && difficulty !== Difficulty.HARD) {
-    const pool = difficulty === Difficulty.EASY ? OCEANIA_EASY : OCEANIA_MEDIUM;
+    const pool = OCEANIA_POOLS[difficulty];
     return names.filter((name) => pool.includes(name));
   }
 
   const filtered = features
     .filter((f) => f.properties.pop_est > POPULATION_THRESHOLDS[difficulty])
     .map((f) => f.properties.name_long);
-  return filtered.length < 2 && continent && continent !== ContinentFilter.WORLD ? names : filtered;
+  if (filtered.length < 2 && continent && continent !== ContinentFilter.WORLD) return names;
+  return filtered;
 }

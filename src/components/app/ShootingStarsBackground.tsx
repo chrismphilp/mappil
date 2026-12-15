@@ -48,7 +48,8 @@ const ShootingStarsBackground: React.FC<ShootingStarsBackgroundProps> = ({ enabl
     const activeStars: Star[] = [];
 
     const handleResize = () => {
-      const scaleFactor = window.innerWidth < 768 ? 0.2 : 0.25;
+      let scaleFactor = 0.25;
+      if (window.innerWidth < 768) scaleFactor = 0.2;
       width = Math.floor(window.innerWidth * scaleFactor);
       height = Math.floor(window.innerHeight * scaleFactor);
       canvas.width = width;
@@ -72,12 +73,13 @@ const ShootingStarsBackground: React.FC<ShootingStarsBackgroundProps> = ({ enabl
     const spawnStar = () => {
       if (activeStars.length >= maxActiveStars) return;
 
-      const isLeft = Math.random() > 0.5;
+      let direction = -1;
+      if (Math.random() > 0.5) direction = 1;
       // Spawn somewhat randomly along the top or upper sides
       const x = Math.random() * width;
       const y = Math.random() * (height * 0.3); // Spawn in the top 30% of the screen
       
-      const vx = (isLeft ? 1 : -1) * (0.8 + Math.random() * 0.4) * (width / 500); // Faster movement
+      const vx = direction * (0.8 + Math.random() * 0.4) * (width / 500); // Faster movement
       const vy = (0.8 + Math.random() * 0.4) * (height / 500);
 
       activeStars.push({
@@ -117,12 +119,7 @@ const ShootingStarsBackground: React.FC<ShootingStarsBackgroundProps> = ({ enabl
 
         // Fade in/out
         const lifeRatio = star.life / star.maxLife;
-        let currentAlpha = star.alpha;
-        if (lifeRatio < 0.2) {
-          currentAlpha *= (lifeRatio / 0.2);
-        } else if (lifeRatio > 0.8) {
-          currentAlpha *= (1 - (lifeRatio - 0.8) / 0.2);
-        }
+        const currentAlpha = star.alpha * Math.min(1, lifeRatio / 0.2, (1 - lifeRatio) / 0.2);
 
         const angle = Math.atan2(star.vy, star.vx);
         const tailX = star.x - Math.cos(angle) * star.length;

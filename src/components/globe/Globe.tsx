@@ -36,7 +36,8 @@ function getViewportDimensions() {
 function getTargetPixelRatio() {
   const hasCoarsePointer =
     typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-  const maxPixelRatio = window.innerWidth < 768 || hasCoarsePointer ? 1 : 1.5;
+  let maxPixelRatio = 1.5;
+  if (window.innerWidth < 768 || hasCoarsePointer) maxPixelRatio = 1;
 
   return Math.min(window.devicePixelRatio || 1, maxPixelRatio);
 }
@@ -206,7 +207,8 @@ function Globe({
     }
     // Use the short arc across the date line. A new gesture or skip cancels this flight.
     const delta = ((target.lng - start.lng + 540) % 360) - 180;
-    const duration = feedback.outcome === 'skip' ? 950 : 500;
+    let duration = 500;
+    if (feedback.outcome === 'skip') duration = 950;
     const startTime = performance.now();
     globe.controls().autoRotate = false;
     const move = (now: number) => {
@@ -217,7 +219,8 @@ function Globe({
         lng: start.lng + delta * blend,
         altitude: start.altitude + (target.altitude - start.altitude) * blend,
       });
-      flight.current = t < 1 ? requestAnimationFrame(move) : 0;
+      if (t < 1) flight.current = requestAnimationFrame(move);
+      else flight.current = 0;
     };
     flight.current = requestAnimationFrame(move);
     return stopFlight;
@@ -240,15 +243,15 @@ function Globe({
   function pointerDown(e: PointerEvent) {
     stopFlight();
     if (e.pointerType === 'touch') touchIds.current.add(e.pointerId);
-    down.current =
-      touchIds.current.size > 1 || e.button !== 0
-        ? null
-        : { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp };
+    down.current = null;
+    if (touchIds.current.size > 1 || e.button !== 0) return;
+    down.current = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp };
   }
 
   function moved(start: { x: number; y: number }, e: PointerEvent) {
-    const threshold = e.pointerType === 'touch' ? 12 : 6;
-    return Math.hypot(e.clientX - start.x, e.clientY - start.y) >= threshold;
+    const distance = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+    if (e.pointerType === 'touch') return distance >= 12;
+    return distance >= 6;
   }
 
   function pointerUp(e: PointerEvent) {
@@ -279,7 +282,9 @@ function Globe({
       const name = pick(currentTarget, clientX, clientY);
       if (!tooltip || !name || !regionsFound.includes(name)) return;
       tooltip.hidden = false;
-      tooltip.textContent = name + (skippedRegions.includes(name) ? ' · Skipped' : ' ✓');
+      let suffix = ' ✓';
+      if (skippedRegions.includes(name)) suffix = ' · Skipped';
+      tooltip.textContent = name + suffix;
       tooltip.style.transform = 'translate(' + (clientX + 12) + 'px,' + (clientY + 10) + 'px)';
       hoverTimer.current = window.setTimeout(hideLabel, 1500);
     }, 80);

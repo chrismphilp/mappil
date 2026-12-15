@@ -16,13 +16,31 @@ function option<T extends string>(value: string | null, allowed: T[], fallback: 
   return allowed.find((item) => item === value) ?? fallback;
 }
 
+function loadingState(data: GeoJsonLoadState, waitingForFriend: boolean, moduleLoaded: boolean) {
+  if (waitingForFriend) return { label: 'Loading challenge' };
+  if (data.stage === 'loading') return { label: 'Loading region data', progress: data.fraction };
+  if (data.stage === 'parsing') return { label: 'Preparing regions' };
+  if (moduleLoaded) return { label: 'Preparing the globe' };
+  return { label: 'Loading globe' };
+}
+
+function challengeError(message?: string) {
+  if (message === SUPABASE_UNAVAILABLE_MESSAGE) {
+    return 'Online challenges are unavailable. You can still play offline on the home page.';
+  }
+  return 'Could not reach the challenge service. Check your connection and retry.';
+}
+
 export default function PlayPage(props: LandingGameProps) {
   const query = useSearchParams();
   const challengeId = query?.get('challenge');
   const isDaily = !challengeId && (props.dailyChallenge || query?.get('daily') === 'true');
-  const daily = useMemo(() => (isDaily ? getDailyChallengeConfig() : null), [isDaily]);
+  const daily = useMemo(() => {
+    if (isDaily) return getDailyChallengeConfig();
+  }, [isDaily]);
   const [loadedFriend, setFriend] = useState<FriendChallenge | null>(null);
-  const friend = loadedFriend?.id === challengeId ? loadedFriend : null;
+  let friend = null;
+  if (loadedFriend?.id === challengeId) friend = loadedFriend;
   const [failure, setFailure] = useState('');
   const [data, setData] = useState<GeoJsonLoadState>({ stage: 'loading' });
   const [moduleLoaded, setModuleLoaded] = useState(false);
@@ -40,12 +58,7 @@ export default function PlayPage(props: LandingGameProps) {
         else setFailure('This challenge link is invalid or has expired.');
       })
       .catch((error) => {
-        if (active)
-          setFailure(
-            error?.message === SUPABASE_UNAVAILABLE_MESSAGE
-              ? 'Online challenges are unavailable. You can still play offline on the home page.'
-              : 'Could not reach the challenge service. Check your connection and retry.',
-          );
+        if (active) setFailure(challengeError(error?.message));
       });
     return () => {
       active = false;
@@ -82,16 +95,10 @@ export default function PlayPage(props: LandingGameProps) {
   }, []);
 
   if (failure) return <LoadFailure message={failure} />;
-  const waitingForFriend = challengeId && friend?.id !== challengeId;
-  const label = waitingForFriend
-    ? 'Loading challenge'
-    : data.stage === 'loading'
-      ? 'Loading region data'
-      : data.stage === 'parsing'
-        ? 'Preparing regions'
-        : moduleLoaded
-          ? 'Preparing the globe'
-          : 'Loading globe';
+  const waitingForFriend = Boolean(challengeId && !friend);
+  let challengeType: ChallengeType | undefined;
+  if (daily) challengeType = ChallengeType.DAILY;
+  if (friend) challengeType = ChallengeType.FRIEND;
 
   return (
     <>
@@ -123,17 +130,12 @@ export default function PlayPage(props: LandingGameProps) {
             option(query?.get('mode') ?? null, Object.values(GameMode), props.gameMode ?? GameMode.QUICK)
           }
           challengeId={friend?.id ?? daily?.challengeId}
-          challengeType={friend ? ChallengeType.FRIEND : daily ? ChallengeType.DAILY : undefined}
+          challengeType={challengeType}
           seed={friend?.seed ?? daily?.seed}
           isDailyChallenge={!!daily}
         />
       )}
-      {!ready && (
-        <LoadingOverlay
-          label={label}
-          progress={data.stage === 'loading' && !waitingForFriend ? data.fraction : undefined}
-        />
-      )}
+      {!ready && <LoadingOverlay {...loadingState(data, waitingForFriend, moduleLoaded)} />}
     </>
   );
 }

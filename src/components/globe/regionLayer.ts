@@ -67,13 +67,25 @@ function borderPaths(ring: number[][]): number[][][] {
   let start = 0;
   const paths: number[][][] = [];
   for (let i = 1; i < ring.length; i++) {
-    if (Math.abs(ring[i - 1][0]) === 180 && Math.abs(ring[i][0]) === 180) {
-      if (i - start > 1) paths.push(ring.slice(start, i));
-      start = i;
-    }
+    if (Math.abs(ring[i - 1][0]) !== 180 || Math.abs(ring[i][0]) !== 180) continue;
+    if (i - start > 1) paths.push(ring.slice(start, i));
+    start = i;
   }
-  if (ring.length - start > 1) paths.push(start ? ring.slice(start) : ring);
+  if (ring.length - start < 2) return paths;
+  if (!start) return [ring];
+  paths.push(ring.slice(start));
   return paths;
+}
+
+function capResolution(name: string) {
+  if (ULTRA_PRECISION_CAP_COUNTRIES.has(name)) return 1;
+  if (HIGH_PRECISION_CAP_COUNTRIES.has(name)) return 2;
+  return 5;
+}
+
+function polygonParts(geometry: WorldMap['features'][number]['geometry']) {
+  if (geometry.type === 'Polygon') return [geometry.coordinates];
+  return geometry.coordinates;
 }
 
 // Triangulate once. The same indexed mesh handles drawing and hit testing.
@@ -86,14 +98,9 @@ export function createRegionLayer(map: WorldMap, radius: number) {
   let vertexCount = 0;
   const regions = map.features.map(({ geometry, properties }) => {
     const name = properties.name_long;
-    const resolution = ULTRA_PRECISION_CAP_COUNTRIES.has(name)
-      ? 1
-      : HIGH_PRECISION_CAP_COUNTRIES.has(name)
-        ? 2
-        : 5;
+    const resolution = capResolution(name);
     const start = vertexCount;
-    const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
-    for (const coords of polygons) {
+    for (const coords of polygonParts(geometry)) {
       const cap = new ConicPolygonGeometry(coords, 0, surfaceRadius, false, true, false, resolution);
       vertexCount += cap.getAttribute('position').count;
       caps.push(cap);
@@ -154,11 +161,15 @@ export function createRegionLayer(map: WorldMap, radius: number) {
     const answered = new Set(completed);
     const missed = new Set(misses);
     for (const region of regions) {
-      const color = missed.has(region.name) ? skipped : answered.has(region.name) ? found : land;
+      let color = land;
+      if (answered.has(region.name)) color = found;
+      if (missed.has(region.name)) color = skipped;
       if (color === region.color) continue;
       region.color = color;
+      let opacity = 0.85;
+      if (color === land) opacity = 0.6;
       for (let i = region.start; i < region.end; i++) {
-        colors.setXYZW(i, color.r, color.g, color.b, color === land ? 0.6 : 0.85);
+        colors.setXYZW(i, color.r, color.g, color.b, opacity);
       }
       colors.addUpdateRange(region.start * 4, (region.end - region.start) * 4);
       colors.needsUpdate = true;

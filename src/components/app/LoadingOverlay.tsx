@@ -11,24 +11,35 @@ interface LoadingOverlayProps {
   progress?: number;
 }
 
+function spinnerState(progress?: number) {
+  if (typeof progress !== 'number') {
+    return {
+      className: 'animate-spin',
+      dash: `${INDETERMINATE_ARC} ${CIRCUMFERENCE}`,
+      offset: 0,
+      pct: null,
+    };
+  }
+
+  const fraction = Math.max(0, Math.min(progress, 1));
+  return {
+    className: '-rotate-90',
+    dash: CIRCUMFERENCE,
+    offset: CIRCUMFERENCE * (1 - fraction),
+    pct: Math.round(fraction * 100),
+    style: { transition: 'stroke-dashoffset 150ms ease-out' },
+  };
+}
+
 const LoadingOverlay: FC<LoadingOverlayProps> = ({ label, progress }) => {
-  const clampedProgress =
-    typeof progress === 'number' ? Math.max(0, Math.min(progress, 1)) : undefined;
-  const pct =
-    typeof clampedProgress === 'number'
-      ? Math.round(clampedProgress * 100)
-      : null;
-  const offset =
-    typeof clampedProgress === 'number'
-      ? CIRCUMFERENCE * (1 - clampedProgress)
-      : 0;
+  const { className, dash, offset, pct, style } = spinnerState(progress);
 
   return (
     <div role="status" className="fixed inset-0 bg-slate-950 flex flex-col items-center justify-center z-50">
       <svg
         width={SPINNER_SIZE}
         height={SPINNER_SIZE}
-        className={typeof clampedProgress === 'number' ? '-rotate-90' : 'animate-spin'}
+        className={className}
       >
         <circle
           cx={SPINNER_SIZE / 2}
@@ -46,17 +57,9 @@ const LoadingOverlay: FC<LoadingOverlayProps> = ({ label, progress }) => {
           stroke="#3b82f6"
           strokeWidth={STROKE_WIDTH}
           strokeLinecap="round"
-          strokeDasharray={
-            typeof clampedProgress === 'number'
-              ? CIRCUMFERENCE
-              : `${INDETERMINATE_ARC} ${CIRCUMFERENCE}`
-          }
+          strokeDasharray={dash}
           strokeDashoffset={offset}
-          style={
-            typeof clampedProgress === 'number'
-              ? { transition: 'stroke-dashoffset 150ms ease-out' }
-              : undefined
-          }
+          style={style}
         />
       </svg>
       <div className="mt-4 flex flex-col items-center gap-1">
