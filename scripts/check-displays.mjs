@@ -170,6 +170,14 @@ async function checkDisplays(browser, url, touch) {
       await resize(768, 1024);
     }
     await resize(320, 568);
+  } else {
+    // Exercise the optional celebration with its script unavailable.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+  }
+
+  // A first finish must show the scorecard even if the connection drops mid-run.
+  await page.context().setOffline(true);
+  try {
     await press('Skip');
     const status = page.getByRole('status').filter({ hasText: country });
     await status.waitFor();
@@ -179,7 +187,17 @@ async function checkDisplays(browser, url, touch) {
       ),
       'feedback clipped',
     );
-    await page.getByRole('dialog', { name: 'Game complete' }).waitFor();
+    const results = page.getByRole('dialog', { name: 'Game complete' });
+    await results.getByRole('heading', { name: 'Run Complete' }).waitFor();
+    await results.getByText(/0 correct, 1 skipped/).waitFor();
+    const scorecard = results.getByRole('region', { name: 'Run Complete' });
+    assert.equal(await scorecard.evaluate((el) => el.scrollTop), 0, 'Results opened below the score');
+    assert.ok(await scorecard.evaluate((el) => document.activeElement === el), 'Results lost focus');
+    assert.ok(await initialCanvas.evaluate((c) => c.isConnected), 'Results remounted the globe');
+  } finally {
+    await page.context().setOffline(false);
+  }
+  if (touch) {
     await resize(568, 320);
     await press(/Practise missed countries/);
     await resize(820, 1180);

@@ -10,6 +10,7 @@ import LoadingOverlay from '../app/LoadingOverlay';
 import { useGameState } from '../../hooks/game/useGameState';
 import { ChallengeType, ContinentFilter, Difficulty, GameMode } from '../../types/game.types';
 import HUD from './HUD';
+import GameCompleteModal from './GameCompleteModal';
 import FeedbackOverlay from './FeedbackOverlay';
 import SettingsButton from '../settings/SettingsButton';
 import SettingsPanel from '../settings/SettingsPanel';
@@ -21,7 +22,6 @@ import ProfileButton from '../profile/ProfileButton';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 
 const LeaderboardModal = lazy(() => import('../leaderboard/LeaderboardModal'));
-const GameCompleteModal = lazy(() => import('./GameCompleteModal'));
 const ProfilePanel = lazy(() => import('../profile/ProfilePanel'));
 
 const loadGlobe = () => import('../globe/Globe');
@@ -99,7 +99,7 @@ const GameContent: FC<GameContentProps> = ({
     if (showHint && state.startTime !== null) dismissHint();
   }, [showHint, state.startTime, dismissHint]);
 
-  // Record the result even when the optional results bundle is slow to load.
+  // Save the run once during final feedback, before the scorecard opens.
   const recorded = useRef<string | undefined>(undefined);
   const [runResult, setRunResult] = useState<RecordRunResult | null>(null);
   useEffect(() => {
@@ -248,38 +248,35 @@ const GameContent: FC<GameContentProps> = ({
                 </div>
               </div>
             ) : (
-              <Suspense fallback={<LoadingOverlay label="Opening results" />}>
-                <GameCompleteModal
-                  open
-                  runResult={runResult?.run.id === state.runId ? runResult : null}
-                  onPractiseMissed={practiseMissed}
-                  score={state.score}
-                  baseScore={state.baseScore}
-                  bonusScore={state.bonusScore}
-                  maxPossibleScore={state.maxPossibleScore}
-                  scoreBreakdown={state.scoreBreakdown}
-                  errors={state.errors}
-                  bestStreak={state.bestStreak}
-                  totalRegions={totalRegions}
-                  correctAnswers={state.correctAnswers}
-                  skippedCount={state.skippedCount}
-                  firstTryCount={state.firstTryCount}
-                  secondTryCount={state.secondTryCount}
-                  thirdTrySaveCount={state.thirdTrySaveCount}
-                  difficulty={state.difficulty}
-                  continent={state.continent}
-                  gameMode={state.gameMode}
-                  durationSecs={durationSecs}
-                  challengeId={state.challengeId}
-                  challengeType={state.challengeType}
-                  seed={state.seed}
-                  isDailyChallenge={state.isDailyChallenge}
-                  onOpenProfile={() => setProfileOpen(true)}
-                  onPlayAgain={resetGame}
-                  onViewLeaderboard={() => setLeaderboardOpen(true)}
-                  onStartFreePlay={startFreePlay}
-                />
-              </Suspense>
+              <GameCompleteModal
+                runResult={runResult?.run.id === state.runId ? runResult : null}
+                onPractiseMissed={practiseMissed}
+                score={state.score}
+                baseScore={state.baseScore}
+                bonusScore={state.bonusScore}
+                maxPossibleScore={state.maxPossibleScore}
+                scoreBreakdown={state.scoreBreakdown}
+                errors={state.errors}
+                bestStreak={state.bestStreak}
+                totalRegions={totalRegions}
+                correctAnswers={state.correctAnswers}
+                skippedCount={state.skippedCount}
+                firstTryCount={state.firstTryCount}
+                secondTryCount={state.secondTryCount}
+                thirdTrySaveCount={state.thirdTrySaveCount}
+                difficulty={state.difficulty}
+                continent={state.continent}
+                gameMode={state.gameMode}
+                durationSecs={durationSecs}
+                challengeId={state.challengeId}
+                challengeType={state.challengeType}
+                seed={state.seed}
+                isDailyChallenge={state.isDailyChallenge}
+                onOpenProfile={() => setProfileOpen(true)}
+                onPlayAgain={resetGame}
+                onViewLeaderboard={() => setLeaderboardOpen(true)}
+                onStartFreePlay={startFreePlay}
+              />
             )}
           </Modal>
         )}

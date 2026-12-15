@@ -1,6 +1,7 @@
 import { FC, useEffect } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
+import { loadConfetti } from '../../lib/confetti';
 import { FeedbackState } from '../../types/game.types';
 import { getStreakState } from '../../lib/scoring';
 
@@ -30,8 +31,8 @@ const FeedbackOverlay: FC<FeedbackOverlayProps> = ({ feedback, currentGuessError
     const particleCountBase = isCoarsePointer ? 18 : 34;
     const particleCountMultiplier = isCoarsePointer ? 4 : 8;
 
-    import('canvas-confetti').then(({ default: confetti }) => {
-      confetti({
+    loadConfetti().then((confetti) => {
+      confetti?.({
         particleCount: Math.min(
           isCoarsePointer ? 50 : 110,
           particleCountBase + feedback.streak * particleCountMultiplier,

@@ -1,7 +1,5 @@
 import { FC, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { createFriendChallenge } from '../../lib/friendChallenge';
-import { submitScore } from '../../lib/leaderboard';
+import { loadConfetti } from '../../lib/confetti';
 import {
   buildRulesetIdentity,
   buildFreePlayHref,
@@ -29,7 +27,6 @@ import {
 import type { PersonalBestFlag, RecordRunResult, RulesetBest } from '../../types/profile.types';
 
 interface GameCompleteModalProps {
-  open: boolean;
   runResult: RecordRunResult | null;
   onPractiseMissed: () => void;
   score: number;
@@ -426,7 +423,6 @@ function getChallengeShareLabel(args: {
 }
 
 const GameCompleteModal: FC<GameCompleteModalProps> = ({
-  open,
   runResult,
   onPractiseMissed,
   score,
@@ -512,13 +508,11 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
   }, [publicUsernameValidation, username]);
 
   useEffect(() => {
-    if (!open) return;
-
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     let cancelled = false;
     let reset: (() => void) | undefined;
-    import('canvas-confetti').then(({ default: confetti }) => {
-      if (cancelled || !celebration.current) return;
+    loadConfetti().then((confetti) => {
+      if (!confetti || cancelled || !celebration.current) return;
       const burst = confetti.create(celebration.current, { resize: true });
       reset = () => burst.reset();
       burst({
@@ -532,7 +526,7 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
       cancelled = true;
       reset?.();
     };
-  }, [open, isCoarsePointer, grade.letter]);
+  }, [isCoarsePointer, grade.letter]);
 
   const primaryAction = useMemo(
     () =>
@@ -677,6 +671,7 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
     setErrorMsg('');
 
     try {
+      const { submitScore } = await import('../../lib/leaderboard');
       await submitScore({
         player_id: profile.playerId,
         username: publicUsernameValidation.normalized,
@@ -715,6 +710,7 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
       let shareId = rematch;
 
       if (!shareId) {
+        const { createFriendChallenge } = await import('../../lib/friendChallenge');
         shareId = await createFriendChallenge(
           publicUsernameValidation.normalized,
           difficulty,
@@ -760,350 +756,343 @@ const GameCompleteModal: FC<GameCompleteModalProps> = ({
   };
 
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-        >
-          <canvas ref={celebration} aria-hidden className="pointer-events-none absolute inset-0 z-10 h-full w-full" />
-          <motion.div
-            initial={{ scale: 0.75, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.75, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 210, damping: 22 }}
-            className="bg-slate-900/92 backdrop-blur-2xl border border-white/10 rounded-3xl p-6 sm:p-8 w-[92vw] max-w-lg lg:max-w-4xl max-h-[92dvh] overflow-y-auto text-left shadow-2xl"
-          >
-            <div className="rounded-4xl border border-cyan-400/18 bg-[radial-gradient(circle_at_top_right,rgba(34,211,238,0.16),transparent_34%),radial-gradient(circle_at_bottom_left,rgba(16,185,129,0.12),transparent_40%),linear-gradient(180deg,rgba(15,23,42,0.92),rgba(2,6,23,0.96))] p-5 sm:p-6 mb-5">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2 mb-4">
-                    {isDailyChallenge && (
-                      <div className="inline-flex px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/30 text-amber-400 text-[10px] sm:text-xs font-bold uppercase tracking-widest">
-                        Daily Challenge Complete
-                      </div>
-                    )}
-                    {challengeType === ChallengeType.FRIEND && (
-                      <div className="inline-flex px-3 py-1 rounded-full bg-purple-500/20 border border-purple-500/30 text-purple-400 text-[10px] sm:text-xs font-bold uppercase tracking-widest">
-                        Friend Challenge Complete
-                      </div>
-                    )}
-                    {!isDailyChallenge && challengeType !== ChallengeType.FRIEND && (
-                      <div className="inline-flex px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/25 text-cyan-300 text-[10px] sm:text-xs font-bold uppercase tracking-widest">
-                        Free Play Complete
-                      </div>
-                    )}
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
+      <canvas ref={celebration} aria-hidden className="pointer-events-none absolute inset-0 z-10 h-full w-full" />
+      {/* Keep initial dialog focus on the scrollable results, above the username field. */}
+      <div
+        role="region"
+        aria-labelledby="run-complete-title"
+        tabIndex={0}
+        className="bg-slate-900 border border-white/10 rounded-3xl p-6 sm:p-8 w-[92vw] max-w-lg lg:max-w-4xl max-h-[92dvh] overflow-y-auto overscroll-contain text-left shadow-2xl"
+      >
+        <div className="rounded-4xl border border-cyan-400/18 bg-[radial-gradient(circle_at_top_right,rgba(34,211,238,0.16),transparent_34%),radial-gradient(circle_at_bottom_left,rgba(16,185,129,0.12),transparent_40%),linear-gradient(180deg,rgba(15,23,42,0.92),rgba(2,6,23,0.96))] p-5 sm:p-6 mb-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <div className="flex flex-wrap items-center gap-2 mb-4">
+                {isDailyChallenge && (
+                  <div className="inline-flex px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/30 text-amber-400 text-[10px] sm:text-xs font-bold uppercase tracking-widest">
+                    Daily Challenge Complete
                   </div>
-
-                  <p className="text-slate-400 text-xs sm:text-sm uppercase tracking-[0.24em] mb-2">
-                    {rulesetLabel}
-                  </p>
-                  <h2 className="text-2xl sm:text-3xl font-bold text-white">Run Complete</h2>
-                  <p className="text-slate-300 text-sm mt-2">
-                    {correctAnswers} correct, {skippedCount} skipped, {formatDuration(durationSecs)} on the clock.
-                  </p>
-                </div>
-                <div className="shrink-0 rounded-3xl border border-cyan-400/25 bg-cyan-500/10 px-4 py-3 text-center min-w-22">
-                  <div className="text-3xl font-black text-cyan-300 leading-none">{grade.letter}</div>
-                  <div className="text-[10px] uppercase tracking-[0.24em] text-cyan-100/80 mt-1">{grade.label}</div>
-                </div>
+                )}
+                {challengeType === ChallengeType.FRIEND && (
+                  <div className="inline-flex px-3 py-1 rounded-full bg-purple-500/20 border border-purple-500/30 text-purple-400 text-[10px] sm:text-xs font-bold uppercase tracking-widest">
+                    Friend Challenge Complete
+                  </div>
+                )}
+                {!isDailyChallenge && challengeType !== ChallengeType.FRIEND && (
+                  <div className="inline-flex px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/25 text-cyan-300 text-[10px] sm:text-xs font-bold uppercase tracking-widest">
+                    Free Play Complete
+                  </div>
+                )}
               </div>
 
-              <div className="mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-end lg:gap-6">
-                <div>
-                  <div className="text-[10px] uppercase tracking-[0.24em] text-slate-500">Final Score</div>
-                  <div className="mt-2 text-5xl sm:text-6xl font-black tracking-tight text-white leading-none">
-                    {score}
-                  </div>
-                  <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-300">
-                    {bonusScore > 0
-                      ? `${bonusScore} bonus points helped shape this run.`
-                      : 'This run was mostly built on base points.'}{' '}
-                    {errors === 0
-                      ? 'No errors on the board.'
-                      : `${errors} errors still left room to improve.`}
-                  </p>
-                  {personalBestBadges.length > 0 && (
-                    <div className="flex flex-wrap gap-2 mt-4">
-                      {personalBestBadges.map((badge) => (
-                        <span
-                          key={badge.key}
-                          className={`px-3 py-1 rounded-full text-[10px] sm:text-xs font-semibold uppercase tracking-widest border ${
-                            badge.tone === 'emerald'
-                              ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
-                              : 'bg-amber-500/15 border-amber-500/30 text-amber-300'
-                          }`}
-                        >
-                          {badge.text}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 mt-5 lg:mt-0">
-                  <div className="rounded-2xl border border-white/8 bg-slate-950/35 px-4 py-3">
-                    <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">Time</div>
-                    <div className="mt-2 text-2xl font-bold text-white">{formatDuration(durationSecs)}</div>
-                  </div>
-                  <div className="rounded-2xl border border-white/8 bg-slate-950/35 px-4 py-3">
-                    <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">Errors</div>
-                    <div className="mt-2 text-2xl font-bold text-rose-300">{errors}</div>
-                  </div>
-                  <div className="rounded-2xl border border-white/8 bg-slate-950/35 px-4 py-3">
-                    <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">Best Streak</div>
-                    <div className="mt-2 text-2xl font-bold text-amber-300">{bestStreak}</div>
-                  </div>
-                  <div className="rounded-2xl border border-white/8 bg-slate-950/35 px-4 py-3">
-                    <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">Bonus</div>
-                    <div className="mt-2 text-2xl font-bold text-cyan-300">{bonusScore}</div>
-                  </div>
-                </div>
-              </div>
+              <p className="text-slate-400 text-xs sm:text-sm uppercase tracking-[0.24em] mb-2">
+                {rulesetLabel}
+              </p>
+              <h2 id="run-complete-title" className="text-2xl sm:text-3xl font-bold text-white">
+                Run Complete
+              </h2>
+              <p className="text-slate-300 text-sm mt-2">
+                {correctAnswers} correct, {skippedCount} skipped, {formatDuration(durationSecs)} on the clock.
+              </p>
             </div>
+            <div className="shrink-0 rounded-3xl border border-cyan-400/25 bg-cyan-500/10 px-4 py-3 text-center min-w-22">
+              <div className="text-3xl font-black text-cyan-300 leading-none">{grade.letter}</div>
+              <div className="text-[10px] uppercase tracking-[0.24em] text-cyan-100/80 mt-1">{grade.label}</div>
+            </div>
+          </div>
 
-            <div className="grid gap-5 mb-5 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
-              {comparisonRows.length > 0 ? (
-                <div className="rounded-2xl bg-slate-800/45 border border-white/5 p-4">
-                  <div className="flex items-center justify-between gap-3 mb-3">
-                    <h3 className="text-sm font-semibold uppercase tracking-[0.22em] text-slate-300">
-                      Compared To Your Best
-                    </h3>
-                    <span className="text-xs text-slate-500">Same ruleset</span>
-                  </div>
-                  <div className="space-y-3">
-                    {comparisonRows.map((row) => (
-                      <div key={row.label} className="rounded-xl border border-white/6 bg-slate-950/25 px-4 py-3">
-                        <div className="flex items-start justify-between gap-4">
-                          <div className="min-w-0">
-                            <div className="text-sm font-semibold text-white">{row.label}</div>
-                            <div className="text-xs text-slate-500 mt-1">Best: {row.previous}</div>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <div className="text-base font-bold text-white">{row.current}</div>
-                            <div
-                              className={`text-xs font-semibold mt-1 ${
-                                row.tone === 'better'
-                                  ? 'text-emerald-300'
-                                  : row.tone === 'worse'
-                                    ? 'text-rose-300'
-                                    : 'text-cyan-300'
-                              }`}
-                            >
-                              {row.delta}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div className="rounded-2xl bg-slate-800/45 border border-white/5 p-4">
-                  <div className="text-[10px] uppercase tracking-[0.24em] text-slate-500">
-                    First Local Benchmark
-                  </div>
-                  <div className="mt-2 text-white font-semibold">
-                    This is the first saved run for {rulesetLabel} on this device.
-                  </div>
-                  <div className="mt-2 text-sm text-slate-400">
-                    Future attempts will compare score, errors, streak, and clean-clear time against this mark.
-                  </div>
-                </div>
-              )}
-
-              <div className="rounded-2xl bg-slate-800/45 border border-white/5 p-4">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-semibold uppercase tracking-[0.22em] text-slate-300">
-                    Score Breakdown
-                  </h3>
-                  <span className="text-xs text-slate-500">{baseScore} base + {bonusScore} bonus</span>
-                </div>
-                <div className="space-y-2">
-                  {scoreLines.map((line) => (
-                    <div
-                      key={line.id}
-                      className="flex items-center justify-between gap-4 rounded-xl px-3 py-2 bg-slate-950/20 text-sm"
+          <div className="mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-end lg:gap-6">
+            <div>
+              <div className="text-[10px] uppercase tracking-[0.24em] text-slate-500">Final Score</div>
+              <div className="mt-2 text-5xl sm:text-6xl font-black tracking-tight text-white leading-none">
+                {score}
+              </div>
+              <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-300">
+                {bonusScore > 0
+                  ? `${bonusScore} bonus points helped shape this run.`
+                  : 'This run was mostly built on base points.'}{' '}
+                {errors === 0
+                  ? 'No errors on the board.'
+                  : `${errors} errors still left room to improve.`}
+              </p>
+              {personalBestBadges.length > 0 && (
+                <div className="flex flex-wrap gap-2 mt-4">
+                  {personalBestBadges.map((badge) => (
+                    <span
+                      key={badge.key}
+                      className={`px-3 py-1 rounded-full text-[10px] sm:text-xs font-semibold uppercase tracking-widest border ${
+                        badge.tone === 'emerald'
+                          ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                          : 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                      }`}
                     >
-                      <div className="min-w-0">
-                        <span className="text-slate-200">{line.label}</span>
-                        {line.count > 0 && line.id !== 'noSkipFinish' && line.id !== 'flawlessFinish' && (
-                          <span className="text-slate-500 text-xs ml-2">x{line.count}</span>
-                        )}
-                      </div>
-                      <span className="font-semibold text-cyan-300 shrink-0">+{line.points}</span>
-                    </div>
+                      {badge.text}
+                    </span>
                   ))}
                 </div>
-                <div className="flex items-center justify-between mt-4 pt-3 border-t border-white/5 text-sm">
-                  <span className="text-slate-400">Max possible on this ruleset</span>
-                  <span className="text-white font-semibold">{maxPossibleScore}</span>
-                </div>
-              </div>
+              )}
             </div>
 
-            <div className="mb-5">
-              <div className="text-[10px] uppercase tracking-[0.24em] text-slate-400 font-semibold mb-3">
-                Recommended Next Step
+            <div className="grid grid-cols-2 gap-3 mt-5 lg:mt-0">
+              <div className="rounded-2xl border border-white/8 bg-slate-950/35 px-4 py-3">
+                <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">Time</div>
+                <div className="mt-2 text-2xl font-bold text-white">{formatDuration(durationSecs)}</div>
               </div>
-              <div className={`grid gap-4 ${nextSuggestion ? 'lg:grid-cols-2' : ''}`}>
-                <div className="rounded-2xl bg-linear-to-r from-emerald-500/12 to-cyan-500/12 border border-emerald-500/20 p-4">
-                  <div className="text-white font-semibold text-lg">{primaryAction.label}</div>
-                  <div className="text-sm text-slate-300 mt-1">{primaryAction.helper}</div>
-                </div>
+              <div className="rounded-2xl border border-white/8 bg-slate-950/35 px-4 py-3">
+                <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">Errors</div>
+                <div className="mt-2 text-2xl font-bold text-rose-300">{errors}</div>
+              </div>
+              <div className="rounded-2xl border border-white/8 bg-slate-950/35 px-4 py-3">
+                <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">Best Streak</div>
+                <div className="mt-2 text-2xl font-bold text-amber-300">{bestStreak}</div>
+              </div>
+              <div className="rounded-2xl border border-white/8 bg-slate-950/35 px-4 py-3">
+                <div className="text-[10px] uppercase tracking-[0.22em] text-slate-500">Bonus</div>
+                <div className="mt-2 text-2xl font-bold text-cyan-300">{bonusScore}</div>
+              </div>
+            </div>
+          </div>
+        </div>
 
-                {nextSuggestion && (
-                  <div className="rounded-2xl bg-slate-800/45 border border-white/5 p-4">
-                    <div className="text-white font-semibold">{nextSuggestion.label}</div>
-                    <div className="text-sm text-slate-300 mt-1">{nextSuggestion.helper}</div>
+        <div className="grid gap-5 mb-5 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
+          {comparisonRows.length > 0 ? (
+            <div className="rounded-2xl bg-slate-800/45 border border-white/5 p-4">
+              <div className="flex items-center justify-between gap-3 mb-3">
+                <h3 className="text-sm font-semibold uppercase tracking-[0.22em] text-slate-300">
+                  Compared To Your Best
+                </h3>
+                <span className="text-xs text-slate-500">Same ruleset</span>
+              </div>
+              <div className="space-y-3">
+                {comparisonRows.map((row) => (
+                  <div key={row.label} className="rounded-xl border border-white/6 bg-slate-950/25 px-4 py-3">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-white">{row.label}</div>
+                        <div className="text-xs text-slate-500 mt-1">Best: {row.previous}</div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="text-base font-bold text-white">{row.current}</div>
+                        <div
+                          className={`text-xs font-semibold mt-1 ${
+                            row.tone === 'better'
+                              ? 'text-emerald-300'
+                              : row.tone === 'worse'
+                                ? 'text-rose-300'
+                                : 'text-cyan-300'
+                          }`}
+                        >
+                          {row.delta}
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                )}
+                ))}
               </div>
             </div>
-
-            {submitState !== SubmitState.SUBMITTED && (
-              <form
-                className="mb-5"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void handleSubmit();
-                }}
-              >
-                <label className="text-xs text-slate-400 uppercase tracking-[0.24em] block mb-2">
-                  Leaderboard Username
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={username}
-                    onChange={(event) => {
-                      setUsername(event.target.value);
-                      setErrorMsg('');
-                    }}
-                    placeholder="Enter username"
-                    maxLength={20}
-                    className="flex-1 min-w-0 px-4 py-3 rounded-xl bg-slate-800/80 border border-white/10 text-white text-sm placeholder-slate-500 focus:outline-hidden focus:border-cyan-500/50"
-                  />
-                  <button
-                    type="submit"
-                    disabled={submitState === SubmitState.SUBMITTING || !publicUsernameValidation.ok}
-                    className="shrink-0 px-4 py-3 rounded-xl bg-cyan-500/20 text-cyan-300 font-semibold hover:bg-cyan-500/30 disabled:opacity-50 transition-colors"
-                  >
-                    {submitState === SubmitState.SUBMITTING ? 'Submitting...' : 'Submit'}
-                  </button>
-                </div>
-                <p
-                  className={`mt-2 text-xs ${
-                    usernameHelper.tone === 'error'
-                      ? 'text-rose-300'
-                      : usernameHelper.tone === 'success'
-                        ? 'text-emerald-300'
-                        : 'text-slate-500'
-                  }`}
-                >
-                  {usernameHelper.text}
-                </p>
-              </form>
-            )}
-
-            {errorMsg && (
-              <p className="text-red-400 text-sm mb-4">{errorMsg}</p>
-            )}
-
-            {submitState === SubmitState.SUBMITTED && (
-              <p className="text-emerald-400 text-sm mb-4">Best attempt submitted to the leaderboard.</p>
-            )}
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              {renderActionButton(
-                primaryAction,
-                'w-full py-3 rounded-xl bg-linear-to-r from-emerald-500 to-cyan-500 text-white font-bold text-lg shadow-lg shadow-emerald-500/25 hover:shadow-emerald-500/40 transition-shadow text-center sm:col-span-2',
-              )}
-
-              {skippedCount > 0 && (
-                <button type="button" onClick={onPractiseMissed}
-                  className="w-full rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 font-semibold text-amber-200">
-                  Practise missed countries ({skippedCount})
-                </button>
-              )}
-
-              {nextSuggestion &&
-                renderActionButton(
-                  nextSuggestion,
-                  'w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold transition-colors text-center',
-                )}
-
-              {shouldShowSeparateLeaderboardButton && (
-                <button
-                  type="button"
-                  onClick={onViewLeaderboard}
-                  className="w-full py-3 rounded-xl bg-cyan-500/20 text-cyan-300 font-semibold hover:bg-cyan-500/30 transition-colors"
-                >
-                  {leaderboardActionLabel}
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={onOpenProfile}
-                className="w-full py-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-100 font-semibold transition-colors"
-              >
-                {profileActionLabel}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleShareResult}
-                disabled={resultShareState === ShareState.SHARING}
-                className={`w-full py-3 rounded-xl border font-semibold transition-colors ${
-                  resultShareState === ShareState.SHARED
-                    ? 'bg-cyan-500/18 border-cyan-400/30 text-cyan-200'
-                    : 'bg-slate-800/95 border-cyan-400/20 hover:bg-slate-700 text-slate-100'
-                }`}
-              >
-                {resultShareState === ShareState.SHARING
-                  ? 'Sharing...'
-                  : resultShareState === ShareState.SHARED
-                    ? 'Result shared'
-                    : resultShareState === ShareState.COPIED ? 'Result copied' : resultShareConfig.ctaLabel}
-              </button>
-
-              {!isDailyChallenge && (
-                <button
-                  type="button"
-                  onClick={handleShareChallenge}
-                  disabled={challengeShareState === ShareState.SHARING || !publicUsernameValidation.ok}
-                  className={`w-full py-3 rounded-xl border font-semibold transition-colors ${
-                    challengeShareState === ShareState.SHARED
-                      ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-300'
-                      : 'bg-purple-500/20 border-purple-500/30 hover:bg-purple-500/30 text-purple-300'
-                  } disabled:opacity-50`}
-                >
-                  {getChallengeShareLabel({
-                    challengeType,
-                    shareState: challengeShareState,
-                  })}
-                </button>
-              )}
-
-              <ShareLink url={resultShareConfig.url} state={resultShareState} />
-              {rematch && <ShareLink url={window.location.origin + '/play?challenge=' + encodeURIComponent(rematch)} state={challengeShareState} />}
-
-              {(isDailyChallenge || challengeType === ChallengeType.FRIEND) && (
-                <a
-                  href="/"
-                  className="block w-full py-3 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 font-semibold transition-colors text-center"
-                >
-                  Back To Free Play
-                </a>
-              )}
+          ) : (
+            <div className="rounded-2xl bg-slate-800/45 border border-white/5 p-4">
+              <div className="text-[10px] uppercase tracking-[0.24em] text-slate-500">
+                First Local Benchmark
+              </div>
+              <div className="mt-2 text-white font-semibold">
+                This is the first saved run for {rulesetLabel} on this device.
+              </div>
+              <div className="mt-2 text-sm text-slate-400">
+                Future attempts will compare score, errors, streak, and clean-clear time against this mark.
+              </div>
             </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+          )}
+
+          <div className="rounded-2xl bg-slate-800/45 border border-white/5 p-4">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-semibold uppercase tracking-[0.22em] text-slate-300">
+                Score Breakdown
+              </h3>
+              <span className="text-xs text-slate-500">{baseScore} base + {bonusScore} bonus</span>
+            </div>
+            <div className="space-y-2">
+              {scoreLines.map((line) => (
+                <div
+                  key={line.id}
+                  className="flex items-center justify-between gap-4 rounded-xl px-3 py-2 bg-slate-950/20 text-sm"
+                >
+                  <div className="min-w-0">
+                    <span className="text-slate-200">{line.label}</span>
+                    {line.count > 0 && line.id !== 'noSkipFinish' && line.id !== 'flawlessFinish' && (
+                      <span className="text-slate-500 text-xs ml-2">x{line.count}</span>
+                    )}
+                  </div>
+                  <span className="font-semibold text-cyan-300 shrink-0">+{line.points}</span>
+                </div>
+              ))}
+            </div>
+            <div className="flex items-center justify-between mt-4 pt-3 border-t border-white/5 text-sm">
+              <span className="text-slate-400">Max possible on this ruleset</span>
+              <span className="text-white font-semibold">{maxPossibleScore}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="mb-5">
+          <div className="text-[10px] uppercase tracking-[0.24em] text-slate-400 font-semibold mb-3">
+            Recommended Next Step
+          </div>
+          <div className={`grid gap-4 ${nextSuggestion ? 'lg:grid-cols-2' : ''}`}>
+            <div className="rounded-2xl bg-linear-to-r from-emerald-500/12 to-cyan-500/12 border border-emerald-500/20 p-4">
+              <div className="text-white font-semibold text-lg">{primaryAction.label}</div>
+              <div className="text-sm text-slate-300 mt-1">{primaryAction.helper}</div>
+            </div>
+
+            {nextSuggestion && (
+              <div className="rounded-2xl bg-slate-800/45 border border-white/5 p-4">
+                <div className="text-white font-semibold">{nextSuggestion.label}</div>
+                <div className="text-sm text-slate-300 mt-1">{nextSuggestion.helper}</div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {submitState !== SubmitState.SUBMITTED && (
+          <form
+            className="mb-5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleSubmit();
+            }}
+          >
+            <label className="text-xs text-slate-400 uppercase tracking-[0.24em] block mb-2">
+              Leaderboard Username
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={username}
+                onChange={(event) => {
+                  setUsername(event.target.value);
+                  setErrorMsg('');
+                }}
+                placeholder="Enter username"
+                maxLength={20}
+                className="flex-1 min-w-0 px-4 py-3 rounded-xl bg-slate-800/80 border border-white/10 text-white text-sm placeholder-slate-500 focus:outline-hidden focus:border-cyan-500/50"
+              />
+              <button
+                type="submit"
+                disabled={submitState === SubmitState.SUBMITTING || !publicUsernameValidation.ok}
+                className="shrink-0 px-4 py-3 rounded-xl bg-cyan-500/20 text-cyan-300 font-semibold hover:bg-cyan-500/30 disabled:opacity-50 transition-colors"
+              >
+                {submitState === SubmitState.SUBMITTING ? 'Submitting...' : 'Submit'}
+              </button>
+            </div>
+            <p
+              className={`mt-2 text-xs ${
+                usernameHelper.tone === 'error'
+                  ? 'text-rose-300'
+                  : usernameHelper.tone === 'success'
+                    ? 'text-emerald-300'
+                    : 'text-slate-500'
+              }`}
+            >
+              {usernameHelper.text}
+            </p>
+          </form>
+        )}
+
+        {errorMsg && (
+          <p className="text-red-400 text-sm mb-4">{errorMsg}</p>
+        )}
+
+        {submitState === SubmitState.SUBMITTED && (
+          <p className="text-emerald-400 text-sm mb-4">Best attempt submitted to the leaderboard.</p>
+        )}
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          {renderActionButton(
+            primaryAction,
+            'w-full py-3 rounded-xl bg-linear-to-r from-emerald-500 to-cyan-500 text-white font-bold text-lg shadow-lg shadow-emerald-500/25 hover:shadow-emerald-500/40 transition-shadow text-center sm:col-span-2',
+          )}
+
+          {skippedCount > 0 && (
+            <button type="button" onClick={onPractiseMissed}
+              className="w-full rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 font-semibold text-amber-200">
+              Practise missed countries ({skippedCount})
+            </button>
+          )}
+
+          {nextSuggestion &&
+            renderActionButton(
+              nextSuggestion,
+              'w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold transition-colors text-center',
+            )}
+
+          {shouldShowSeparateLeaderboardButton && (
+            <button
+              type="button"
+              onClick={onViewLeaderboard}
+              className="w-full py-3 rounded-xl bg-cyan-500/20 text-cyan-300 font-semibold hover:bg-cyan-500/30 transition-colors"
+            >
+              {leaderboardActionLabel}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onOpenProfile}
+            className="w-full py-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-100 font-semibold transition-colors"
+          >
+            {profileActionLabel}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleShareResult}
+            disabled={resultShareState === ShareState.SHARING}
+            className={`w-full py-3 rounded-xl border font-semibold transition-colors ${
+              resultShareState === ShareState.SHARED
+                ? 'bg-cyan-500/18 border-cyan-400/30 text-cyan-200'
+                : 'bg-slate-800/95 border-cyan-400/20 hover:bg-slate-700 text-slate-100'
+            }`}
+          >
+            {resultShareState === ShareState.SHARING
+              ? 'Sharing...'
+              : resultShareState === ShareState.SHARED
+                ? 'Result shared'
+                : resultShareState === ShareState.COPIED ? 'Result copied' : resultShareConfig.ctaLabel}
+          </button>
+
+          {!isDailyChallenge && (
+            <button
+              type="button"
+              onClick={handleShareChallenge}
+              disabled={challengeShareState === ShareState.SHARING || !publicUsernameValidation.ok}
+              className={`w-full py-3 rounded-xl border font-semibold transition-colors ${
+                challengeShareState === ShareState.SHARED
+                  ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-300'
+                  : 'bg-purple-500/20 border-purple-500/30 hover:bg-purple-500/30 text-purple-300'
+              } disabled:opacity-50`}
+            >
+              {getChallengeShareLabel({
+                challengeType,
+                shareState: challengeShareState,
+              })}
+            </button>
+          )}
+
+          <ShareLink url={resultShareConfig.url} state={resultShareState} />
+          {rematch && <ShareLink url={window.location.origin + '/play?challenge=' + encodeURIComponent(rematch)} state={challengeShareState} />}
+
+          {(isDailyChallenge || challengeType === ChallengeType.FRIEND) && (
+            <a
+              href="/"
+              className="block w-full py-3 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 font-semibold transition-colors text-center"
+            >
+              Back To Free Play
+            </a>
+          )}
+        </div>
+      </div>
+    </div>
   );
 };
 
