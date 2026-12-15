@@ -14,7 +14,7 @@ export default function GameViewportClient(props: LandingGameProps) {
   const [status, setStatus] = useState<string | null>('Loading the map');
   return (
     <div className="fixed inset-0 z-10 bg-transparent">
-      <link rel="preload" as="fetch" href="/data/globe-v1.json" crossOrigin="anonymous" />
+      <link rel="preload" as="fetch" href="/data/globe-v1.json" />
       <LoadBoundary message="The globe could not start. Check your connection and make sure WebGL is enabled, then retry.">
         <PlayPage {...props} setStatus={setStatus} />
         {status && <LoadingOverlay label={status} />}

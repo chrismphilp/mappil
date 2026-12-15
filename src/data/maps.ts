@@ -50,7 +50,13 @@ function validRegion(region: Region) {
 
 export async function loadMap(signal?: AbortSignal): Promise<WorldMap> {
   if (world) return world;
-  const response = await fetch('/data/globe-v1.json', { signal });
+  // Match the request mode and credentials of the same-origin preload.
+  // WebKit otherwise downloads the entire map a second time.
+  const response = await fetch('/data/globe-v1.json', {
+    signal,
+    mode: 'no-cors',
+    credentials: 'include',
+  });
   if (!response.ok) throw new Error('Map unavailable');
   const [map]: [PackedMap, void] = await Promise.all([response.json(), MeshoptDecoder.ready]);
   signal?.throwIfAborted();
